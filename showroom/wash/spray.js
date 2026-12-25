@@ -135,7 +135,8 @@ export function createSpray() {
     get active() {
       return alive > 0
     },
-    update(dt, origin, target, kind) {
+    // surface is the unit normal where the jet lands, when it lands on the car.
+    update(dt, origin, target, kind, surface) {
       if (kind) {
         debt += kinds[kind].rate * dt
         while (debt >= 1) {
@@ -154,6 +155,28 @@ export function createSpray() {
           if (reach[i] < 0) {
             if (!splash[i]) {
               state[i * 4] = 0
+              continue
+            }
+            if (surface && Math.random() < 0.62 * splash[i]) {
+              // Most of the water cannot bounce back. It is turned aside and shoots out
+              // along the panel in a flat fan.
+              let x = Math.random() - 0.5,
+                y = Math.random() - 0.5,
+                z = Math.random() - 0.5
+              const along = x * surface.x + y * surface.y + z * surface.z
+              x -= along * surface.x
+              y -= along * surface.y
+              z -= along * surface.z
+              const fast = (2 + 4.5 * Math.random()) / (Math.hypot(x, y, z) || 1),
+                lift = 0.2 + 1.1 * Math.random()
+              velocity[o] = x * fast + surface.x * lift
+              velocity[o + 1] = y * fast + surface.y * lift
+              velocity[o + 2] = z * fast + surface.z * lift
+              const life = 0.16 + 0.3 * Math.random()
+              state[i * 4] = state[i * 4 + 1] = life
+              state[i * 4 + 2] *= 0.8 + 0.9 * Math.random()
+              state[i * 4 + 3] *= 0.55
+              reach[i] = -1
               continue
             }
             // Bounce back as slow mist around the point of impact.

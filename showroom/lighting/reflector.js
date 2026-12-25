@@ -18,6 +18,8 @@ export function floorReflector(scene, footprint) {
   const dry = new T.DataTexture(new Uint8Array([0]), 1, 1, T.RedFormat)
   dry.needsUpdate = true
   uniforms.wetMap = { value: dry }
+  // Seconds of animation and strength of the rings that falling drops raise in the puddles.
+  uniforms.wetStir = { value: new T.Vector2() }
   const mirror = floor.getRenderTarget()
   mirror.texture.generateMipmaps = true
   mirror.texture.minFilter = T.LinearMipmapLinearFilter

@@ -259,6 +259,36 @@ export function trace(grid, origin, direction, out) {
   return false
 }
 
+// Estimate which way the surface faces at a point from the empty voxels around it.
+export function facing(grid, point, out) {
+  const { min, h, nx, ny, nz, occupied } = grid
+  const ci = Math.floor((point.x - min.x) / h),
+    cj = Math.floor((point.y - min.y) / h),
+    ck = Math.floor((point.z - min.z) / h)
+  out.set(0, 0, 0)
+  for (let k = -3; k <= 3; k++)
+    for (let j = -3; j <= 3; j++)
+      for (let i = -3; i <= 3; i++) {
+        const x = ci + i,
+          y = cj + j,
+          z = ck + k
+        const solid =
+          x >= 0 &&
+          y >= 0 &&
+          z >= 0 &&
+          x < nx &&
+          y < ny &&
+          z < nz &&
+          occupied[x + nx * (y + ny * z)]
+        if (!solid) {
+          out.x += i
+          out.y += j
+          out.z += k
+        }
+      }
+  return out.lengthSq() > 0 ? out.normalize() : out.set(0, 1, 0)
+}
+
 /**
  * Apply one tool for one frame around a world-space point. Returns the touched voxel box, or
  * undefined when the brush lies outside the volume.
@@ -269,12 +299,16 @@ export function brush(grid, point, radius, tool, amount) {
     cy = (point.y - min.y) / h,
     cz = (point.z - min.z) / h
   const r = radius / h
-  const x0 = Math.max(0, Math.floor(cx - r)),
-    x1 = Math.min(nx - 1, Math.ceil(cx + r))
-  const y0 = Math.max(0, Math.floor(cy - r)),
-    y1 = Math.min(ny - 1, Math.ceil(cy + r))
-  const z0 = Math.max(0, Math.floor(cz - r)),
-    z1 = Math.min(nz - 1, Math.ceil(cz + r))
+  // Water does not stop at the edge of the jet. It spreads a little to every side and sheets
+  // down the panel, and it takes lather and loosened dirt with it all the way.
+  const wide = tool === 'water' ? r * 1.6 : r,
+    run = tool === 'water' ? 0.7 / h : 0
+  const x0 = Math.max(0, Math.floor(cx - wide)),
+    x1 = Math.min(nx - 1, Math.ceil(cx + wide))
+  const y0 = Math.max(0, Math.floor(cy - wide - run)),
+    y1 = Math.min(ny - 1, Math.ceil(cy + wide))
+  const z0 = Math.max(0, Math.floor(cz - wide)),
+    z1 = Math.min(nz - 1, Math.ceil(cz + wide))
   if (x0 > x1 || y0 > y1 || z0 > z1) return
   // Dirt and lather taken off in this call, so the caller can colour the run-off.
   let removed = 0,
@@ -284,8 +318,11 @@ export function brush(grid, point, radius, tool, amount) {
       for (let i = x0; i <= x1; i++) {
         const c = i + nx * (j + ny * k)
         if (!region[c]) continue
-        const q = ((i + 0.5 - cx) ** 2 + (j + 0.5 - cy) ** 2 + (k + 0.5 - cz) ** 2) / (r * r)
-        if (q >= 1) continue
+        const dx = i + 0.5 - cx,
+          dy = j + 0.5 - cy,
+          dz = k + 0.5 - cz
+        const q = (dx * dx + dy * dy + dz * dz) / (r * r)
+        if (q >= 1 && tool !== 'water') continue
         const o = c * 4
         const strength = amount * (1 - q) * 255
         const counted = shell[c]
@@ -294,7 +331,24 @@ export function brush(grid, point, radius, tool, amount) {
           if (counted) sums[channel] += value - data[o + channel]
           data[o + channel] = value
         }
-        if (tool === 'water') {
+        if (q >= 1) {
+          // Outside the jet: the run-off. It is weaker, but it reaches much further down.
+          const flat = (dx * dx + dz * dz) / (wide * wide),
+            drop = dy > 0 ? dy / wide : -dy / (wide + run)
+          if (flat >= 1 || drop >= 1) continue
+          const flow = amount * (1 - flat) * (1 - drop) * 255
+          const lather = data[o + FOAM]
+          if (lather) {
+            set(FOAM, lather - Math.max(1, flow * 6))
+            rinsed += lather - data[o + FOAM]
+          }
+          if (data[o + SOAPED] && data[o + DIRT]) {
+            const before = data[o + DIRT]
+            set(DIRT, before - Math.max(1, flow * 3))
+            removed += before - data[o + DIRT]
+          }
+          set(WET, 255)
+        } else if (tool === 'water') {
           const soaped = data[o + SOAPED] > 0
           // Rinsing carries away the loosened dirt together with the foam.
           const floor = soaped ? 0 : Math.min(data[o + DIRT], FILM)
@@ -303,7 +357,7 @@ export function brush(grid, point, radius, tool, amount) {
           set(DIRT, Math.max(floor, before - strength * (soaped ? 4.6 : 3.4)))
           removed += before - data[o + DIRT]
           const lather = data[o + FOAM]
-          set(FOAM, lather - strength * 5.5)
+          set(FOAM, lather - strength * 9)
           rinsed += lather - data[o + FOAM]
           set(WET, 255)
         } else if (tool === 'foam') {

@@ -13,6 +13,7 @@ import {
   progress,
   soil,
   sag,
+  facing,
 } from './dirt.js'
 import { createSpray } from './spray.js'
 
@@ -154,6 +155,46 @@ export function createWash({
   const spray = createSpray()
   const sprayScene = new T.Scene()
   sprayScene.add(spray.points)
+  // The droplets alone read as a dotted line. A faint solid core under them makes the jet
+  // one continuous stream that widens towards the car.
+  const beam = new T.Mesh(
+    new T.CylinderGeometry(0.02, 0.004, 1, 12, 1, true).translate(0, 0.5, 0),
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      uniforms: { light: { value: 1 }, time: { value: 0 } },
+      vertexShader: `
+        varying vec3 across;
+        varying vec3 toEye;
+        varying float along;
+        void main(){
+          along=position.y;
+          across=normalize(normalMatrix*normal);
+          vec4 mv=modelViewMatrix*vec4(position,1.);
+          toEye=normalize(-mv.xyz);
+          gl_Position=projectionMatrix*mv;
+        }`,
+      fragmentShader: `
+        uniform float light,time;
+        varying vec3 across;
+        varying vec3 toEye;
+        varying float along;
+        void main(){
+          // Dense through the middle, thin at the silhouette, and breaking up as it flies.
+          float core=pow(abs(dot(normalize(across),toEye)),1.6);
+          float pulse=.8+.2*sin(along*90.-time*70.);
+          float fade=smoothstep(0.,.03,along)*mix(.5,.16,along);
+          gl_FragColor=vec4(vec3(.86,.93,1.)*light,core*pulse*fade);
+        }`,
+    }),
+  )
+  beam.frustumCulled = false
+  beam.visible = false
+  sprayScene.add(beam)
+  const UP = new T.Vector3(0, 1, 0),
+    surface = new T.Vector3(),
+    reachTo = new T.Vector3()
 
   const gunScene = new T.Scene()
   const gunCamera = new T.PerspectiveCamera(50, 1, 0.035, 100)
@@ -324,7 +365,7 @@ export function createWash({
       p.loose / 0.9,
       p.foam / LATHER,
       // Even a little leftover lather shows as white streaks, so the rinse has to be thorough.
-      1 - Math.max(left(p.foam, mark.foam, 0.006), left(-p.clean, -mark.clean, -0.985)),
+      1 - Math.max(left(p.foam, mark.foam, 0.012), left(-p.clean, -mark.clean, -0.985)),
       1 - left(p.wet, mark.wet, 0.06),
     ].map((value) => Math.max(0, Math.min(1, value)))
     // Stages only move forward, so a finished one stays ticked when later work disturbs it.
@@ -557,8 +598,29 @@ export function createWash({
         uniforms.washTime.value = (uniforms.washTime.value + dt) % 600
         moving = true
       }
-      spray.update(dt, nozzle, hit, kind)
+      const landed = spraying && onCar && tool !== 'dry'
+      if (landed) facing(grid, hit, surface)
+      spray.update(dt, nozzle, hit, kind, landed ? surface : undefined)
+      beam.visible = spraying && tool === 'water'
+      if (beam.visible) {
+        reachTo.copy(hit).sub(nozzle)
+        beam.position.copy(nozzle)
+        beam.scale.set(1, reachTo.length(), 1)
+        beam.quaternion.setFromUnitVectors(UP, reachTo.normalize())
+        beam.material.uniforms.time.value = (beam.material.uniforms.time.value + dt) % 100
+      }
       if (puddles.flow(dt)) moving = true
+      // Drops keep falling into the puddles for a moment after the water stops.
+      if (floor) {
+        const stir = floor.wetStir.value
+        const raining = spraying && tool !== 'dry'
+        stir.y = T.MathUtils.damp(stir.y, raining ? 1 : 0, raining ? 4 : 0.7, dt)
+        if (stir.y < 0.02) stir.y = 0
+        else {
+          stir.x = (stir.x + dt) % 500
+          moving = true
+        }
+      }
       reportAim(spraying)
       leanOut()
       return moving || spray.active || Math.abs(lean.z - before) > 0.00002
@@ -575,7 +637,8 @@ export function createWash({
       spray.points.material.uniforms.scale.value =
         size.y / (2 * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))
       spray.points.material.uniforms.light.value.setScalar(night ? 0.5 : 1.05)
-      if (spray.active) renderer.render(sprayScene, camera)
+      beam.material.uniforms.light.value = night ? 0.5 : 1.05
+      if (spray.active || beam.visible) renderer.render(sprayScene, camera)
       if (gun.visible && gun.children.length) {
         gunScene.environment = scene.environment
         gunScene.environmentIntensity = scene.environmentIntensity
@@ -593,8 +656,13 @@ export function createWash({
       canvas.removeEventListener('pointercancel', release)
       window.removeEventListener('blur', release)
       spray.dispose()
+      beam.geometry.dispose()
+      beam.material.dispose()
       volume.dispose()
-      if (floor) floor.wetMap.value = dryFloor
+      if (floor) {
+        floor.wetMap.value = dryFloor
+        floor.wetStir.value.y = 0
+      }
       puddles.dispose()
       key.shadow.map?.dispose()
     },

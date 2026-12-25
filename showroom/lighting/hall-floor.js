@@ -46,6 +46,7 @@ export function hallFloor(maps, uniforms, shadows, space, contact, cast, baked) 
       'strength',
       'dark',
       'wetMap',
+      'wetStir',
     ])
       s.uniforms[k] = uniforms[k]
     s.vertexShader =
@@ -70,11 +71,22 @@ export function hallFloor(maps, uniforms, shadows, space, contact, cast, baked) 
       `
       varying vec3 world;varying vec4 mirrorUV;
       uniform sampler2D tDiffuse,bodyMask,wetMap;
+      uniform vec2 wetStir;
       float sudsHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float sudsNoise(vec2 p){
         vec2 i=floor(p),f=fract(p);
         f=f*f*(3.-2.*f);
         return mix(mix(sudsHash(i),sudsHash(i+vec2(1,0)),f.x),mix(sudsHash(i+vec2(0,1)),sudsHash(i+vec2(1)),f.x),f.y);
+      }
+      // One drop per cell lands at a random moment and sends out a ring that fades as it grows.
+      vec2 dropRing(vec2 p,float t){
+        vec2 cell=floor(p);
+        vec2 centre=vec2(sudsHash(cell+3.1),sudsHash(cell+7.7))*.5+.25;
+        vec2 d=fract(p)-centre;
+        float age=fract(t*.8+sudsHash(cell));
+        float r=length(d),front=age*.42;
+        float ring=sin((r-front)*70.)*smoothstep(.07,0.,abs(r-front))*(1.-age);
+        return d/max(r,.001)*ring;
       }
       uniform vec3 floorAlbedo;
       #ifdef GARAGE_FLOOR
@@ -202,6 +214,10 @@ export function hallFloor(maps, uniforms, shadows, space, contact, cast, baked) 
         #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_PMREM)
           vec2 st=mirrorUV.xy/mirrorUV.w;
           vec3 ripple=inverseTransformDirection(normal,viewMatrix);
+          if(wetStir.y>0.){
+            vec2 rings=dropRing(world.xz*4.3,wetStir.x)+dropRing(world.xz*4.3+vec2(5.3,1.7),wetStir.x+.47);
+            ripple.xz+=rings*1.6*wetStir.y*wet;
+          }
           vec2 resolution=vec2(textureSize(tDiffuse,0));
           float grazing=1.-clamp(normalize(cameraPosition-world).y,0.,1.);
           #ifdef ALPINE_PIERS
