@@ -15,7 +15,7 @@ import {
   sag,
   facing,
 } from './dirt.js'
-import { createSpray } from './spray.js'
+import { createSpray, speeds } from './spray.js'
 
 export const tools = ['water', 'foam', 'dry']
 // A wash always runs in this order. Each stage fixes its tool and unlocks the next one.
@@ -224,7 +224,7 @@ export function createWash({
       return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1)),f.x),f.y);
     }`
   const beam = new T.Mesh(
-    new T.PlaneGeometry(2, 1, 1, 20),
+    new T.PlaneGeometry(2, 1, 1, 45),
     new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -233,8 +233,11 @@ export function createWash({
       depthTest: false,
       side: T.DoubleSide,
       uniforms: {
-        from: { value: new T.Vector3() },
-        to: { value: new T.Vector3() },
+        // The stream as sixteen points from the nozzle to where the water lands, how far
+        // along it the water has got since the trigger was pulled, and its length.
+        path: { value: Array.from({ length: 16 }, () => new T.Vector3()) },
+        grow: { value: 0 },
+        span: { value: 1 },
         // Half width at the nozzle and at the target, density, and speed of the streaks.
         shape: { value: new T.Vector4(0.004, 0.08, 0.8, 14) },
         tint: { value: new T.Color(0.9, 0.95, 1) },
@@ -242,18 +245,18 @@ export function createWash({
         time: { value: 0 },
       },
       vertexShader: `
-        uniform vec3 from,to;
+        uniform vec3 path[16];
         uniform vec4 shape;
         varying vec2 at;
-        varying float span;
         void main(){
           float along=position.y+.5;
-          vec3 p=mix(from,to,along);
-          vec3 axis=normalize(to-from);
+          float f=min(along*15.,14.999);
+          int a=int(floor(f));
+          vec3 p=mix(path[a],path[a+1],f-float(a));
+          vec3 axis=normalize(path[a+1]-path[a]+vec3(0.,0.,1e-5));
           vec3 side=normalize(cross(axis,normalize(cameraPosition-p)));
           p+=side*position.x*mix(shape.x,shape.y,pow(along,.85));
           at=vec2(position.x,along);
-          span=length(to-from);
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
       fragmentShader:
@@ -261,10 +264,10 @@ export function createWash({
         `
         uniform vec4 shape;
         uniform vec3 tint;
-        uniform float light,time;
+        uniform float light,time,grow,span;
         varying vec2 at;
-        varying float span;
         void main(){
+          if(at.y>grow)discard;
           float s=at.x,d=at.y*span,t=time*shape.w;
           // Thick through the middle, feathered at the rim.
           float core=exp(-s*s*4.2)*smoothstep(1.,.5,abs(s));
@@ -320,7 +323,12 @@ export function createWash({
   burst.visible = false
   sprayScene.add(beam, burst)
   const surface = new T.Vector3(),
-    reachTo = new T.Vector3()
+    reachTo = new T.Vector3(),
+    // Where the water in flight comes down, which trails the pointer while the gun swings.
+    land = new T.Vector3(),
+    trail = []
+  let clock = 0,
+    sprayStart = 0
 
   const gunScene = new T.Scene()
   const gunCamera = new T.PerspectiveCamera(50, 1, 0.035, 100)
@@ -466,6 +474,7 @@ export function createWash({
     locate(event)
     if (!aimAt()) return
     spraying = true
+    sprayStart = clock
     controls.enabled = false
     pointerId = event.pointerId
     canvas.setPointerCapture?.(pointerId)
@@ -662,18 +671,40 @@ export function createWash({
       if (enabled) aimAt()
       let moving = poseGun(dt)
       nozzleInWorld()
+      // Water takes time to arrive. Remember where the gun has pointed, and draw the stream
+      // as the path of everything still in flight, so it bends when the gun swings and the
+      // far end trails behind.
+      clock += dt
+      const mark = trail.length > 150 ? trail.shift() : { n: new T.Vector3(), h: new T.Vector3() }
+      mark.t = clock
+      mark.n.copy(nozzle)
+      mark.h.copy(hit)
+      mark.on = onCar
+      trail.push(mark)
+      const flight = nozzle.distanceTo(hit) / speeds[tool]
+      const path = beam.material.uniforms.path.value
+      let landOn = onCar
+      for (let q = 0, at = trail.length - 1; q < path.length; q++) {
+        const s = q / (path.length - 1)
+        while (at > 0 && trail[at].t > clock - s * flight) at--
+        path[q].lerpVectors(trail[at].n, trail[at].h, s)
+        landOn = trail[at].on
+      }
+      path[0].copy(nozzle)
+      land.copy(path[path.length - 1])
+      const arrived = spraying && clock - sprayStart >= flight
       let kind
       if (spraying) {
         kind = tool
         const [radius, strength] = reachOf[tool]
         // The cone widens with distance and loses force.
-        const distance = nozzle.distanceTo(hit)
+        const distance = nozzle.distanceTo(land)
         const spread = T.MathUtils.clamp(0.75 + distance * 0.13, 0.8, 1.7)
-        if (onCar) {
-          const touched = brush(grid, hit, radius * spread, tool, (strength * dt) / spread)
+        if (landOn && arrived) {
+          const touched = brush(grid, land, radius * spread, tool, (strength * dt) / spread)
           if (touched) volume.upload(renderer, touched)
           if (current === grid.stage) worked = true
-          if (tool === 'dry') puddles.splash(hit.x, hit.z, 0.5, -0.5 * dt)
+          if (tool === 'dry') puddles.splash(land.x, land.z, 0.5, -0.5 * dt)
           else {
             // Whatever lands on the body runs down, drips off and collects underneath, and it
             // takes the dirt it loosened with it.
@@ -683,19 +714,19 @@ export function createWash({
               drops += dt * 70
               while (drops >= 1) {
                 drops--
-                spray.drip(hit, murk)
+                spray.drip(land, murk)
               }
               // Rinsed lather goes down with the water.
               const suds = Math.min(1, (touched?.rinsed ?? 0) / (9000 * dt + 1)) * 1.4 * dt
-              puddles.splash(hit.x, hit.z, 0.42, 1.5 * dt, murk, suds)
-            } else puddles.splash(hit.x, hit.z, 0.42, 0.3 * dt, 0, 0.02 * dt)
+              puddles.splash(land.x, land.z, 0.42, 1.5 * dt, murk, suds)
+            } else puddles.splash(land.x, land.z, 0.42, 0.3 * dt, 0, 0.02 * dt)
           }
-        } else if (hit.y < 0.05) {
-          if (tool === 'foam') puddles.splash(hit.x, hit.z, 0.34, 0.5 * dt, 0, 1.5 * dt)
+        } else if (arrived && land.y < 0.05) {
+          if (tool === 'foam') puddles.splash(land.x, land.z, 0.34, 0.5 * dt, 0, 1.5 * dt)
           else
             puddles.splash(
-              hit.x,
-              hit.z,
+              land.x,
+              land.z,
               tool === 'dry' ? 0.5 : 0.32,
               (tool === 'dry' ? -1.6 : 2.2) * dt,
             )
@@ -705,7 +736,7 @@ export function createWash({
       }
       // Lather is heavy enough to slide. It creeps down the panels and lets go at the sills.
       sagOwed += dt
-      if (sagOwed >= 0.2 && (grid.lathered || creeping)) {
+      if (sagOwed >= 0.1 && (grid.lathered || creeping)) {
         sagOwed = 0
         const slid = sag(grid)
         creeping = Boolean(slid)
@@ -726,24 +757,25 @@ export function createWash({
         uniforms.washSlide.value = (uniforms.washSlide.value + dt) % 900
         moving = true
       }
-      const pouring = spraying && onCar && tool === 'water'
+      const pouring = arrived && landOn && tool === 'water'
       flowing = T.MathUtils.damp(flowing, pouring ? 1 : 0, pouring ? 6 : 1.4, dt)
-      if (pouring) uniforms.washFlow.value.set(hit.x, hit.y, hit.z, flowing)
+      if (pouring) uniforms.washFlow.value.set(land.x, land.y, land.z, flowing)
       else uniforms.washFlow.value.w = flowing < 0.01 ? 0 : flowing
       if (uniforms.washFlow.value.w > 0) {
         uniforms.washTime.value = (uniforms.washTime.value + dt) % 600
         moving = true
       }
-      const landed = spraying && onCar && tool !== 'dry'
-      if (landed) facing(grid, hit, surface)
+      const landed = arrived && landOn && tool !== 'dry'
+      if (landed) facing(grid, land, surface)
       spray.update(dt, nozzle, hit, kind, landed ? surface : undefined)
-      beam.visible = burst.visible = spraying && tool !== 'dry'
+      beam.visible = spraying && tool !== 'dry'
+      burst.visible = beam.visible && arrived
       if (beam.visible) {
         const [radius] = reachOf[tool]
-        const wide = radius * T.MathUtils.clamp(0.75 + nozzle.distanceTo(hit) * 0.13, 0.8, 1.7)
+        const wide = radius * T.MathUtils.clamp(0.75 + nozzle.distanceTo(land) * 0.13, 0.8, 1.7)
         const look = beam.material.uniforms
-        look.from.value.copy(nozzle)
-        look.to.value.copy(hit)
+        look.grow.value = Math.min(1, (clock - sprayStart) / Math.max(flight, 0.001))
+        look.span.value = nozzle.distanceTo(land)
         if (tool === 'foam') {
           look.shape.value.set(0.012, wide * 0.85, 0.92, 6)
           look.tint.value.setRGB(1, 1, 1)
@@ -753,8 +785,8 @@ export function createWash({
         }
         look.time.value = (look.time.value + dt) % 100
         // Keep the crown just in front of the panel so the car does not cut it in half.
-        reachTo.copy(camera.position).sub(hit).normalize()
-        burst.position.copy(hit).addScaledVector(reachTo, 0.05)
+        reachTo.copy(camera.position).sub(land).normalize()
+        burst.position.copy(land).addScaledVector(reachTo, 0.05)
         burst.quaternion.copy(camera.quaternion)
         burst.scale.setScalar(wide * (tool === 'foam' ? 1.5 : 1.9))
         burst.material.uniforms.time.value = look.time.value

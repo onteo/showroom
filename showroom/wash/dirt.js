@@ -515,10 +515,10 @@ function drainage(grid) {
   }
 }
 
-// Weight drives the slide, so a heavy clump outruns the coat under it and a thin film (under
-// 45) clings where it is.
+// Lather runs almost like water. Weight still drives it, so a heavy clump outruns the coat
+// under it, and only a thin film (under 30) clings where it is.
 const slide = (foam, pace) =>
-  foam < 45 ? 0 : Math.round(pace * (foam * 0.015 + (foam / 255) ** 2 * 24))
+  foam < 30 ? 0 : Math.round(pace * (foam * 0.06 + (foam / 255) ** 2 * 50))
 
 /**
  * Let the lather creep down one step. Returns the changed voxel box and the places where foam

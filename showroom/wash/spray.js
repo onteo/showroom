@@ -3,11 +3,13 @@
 import * as T from 'three'
 
 const LIMIT = 2200
+// How fast each stream travels, in m/s. Slow enough that a swing of the gun shows as a bend.
+export const speeds = { water: 12, foam: 7.5, dry: 22 }
 const kinds = {
   // Speed in m/s, cone half-angle in radians, point size in metres, opacity, emission per second.
-  water: { speed: 19, cone: 0.024, size: 0.017, alpha: 0.4, rate: 380, splash: 1 },
-  foam: { speed: 9, cone: 0.075, size: 0.017, alpha: 0.85, rate: 620, splash: 0.5 },
-  dry: { speed: 22, cone: 0.06, size: 0.07, alpha: 0.05, rate: 260, splash: 0 },
+  water: { speed: speeds.water, cone: 0.024, size: 0.017, alpha: 0.4, rate: 380, splash: 1 },
+  foam: { speed: speeds.foam, cone: 0.075, size: 0.017, alpha: 0.85, rate: 620, splash: 0.5 },
+  dry: { speed: speeds.dry, cone: 0.06, size: 0.07, alpha: 0.05, rate: 260, splash: 0 },
 }
 
 export function createSpray() {
