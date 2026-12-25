@@ -311,7 +311,7 @@ export function createWash({
           // Jets of spray shoot outwards and die at the rim.
           float rays=noise2(vec2(turn*3.+r*2.,r*3.-time*10.))*(.45+.55*noise2(vec2(turn*9.+2.,r*7.-time*17.)));
           float crown=smoothstep(1.,.2,r)*smoothstep(.02,.3,r)*rays*1.7;
-          float heart=exp(-r*r*14.)*.75;
+          float heart=exp(-r*r*14.)*.5;
           gl_FragColor=vec4(tint*light,clamp((crown+heart)*power,0.,1.));
         }`,
     }),
@@ -758,7 +758,7 @@ export function createWash({
         burst.quaternion.copy(camera.quaternion)
         burst.scale.setScalar(wide * (tool === 'foam' ? 1.5 : 1.9))
         burst.material.uniforms.time.value = look.time.value
-        burst.material.uniforms.power.value = tool === 'foam' ? 0.75 : 1
+        burst.material.uniforms.power.value = tool === 'foam' ? 0.5 : 0.42
       }
       if (puddles.flow(dt)) moving = true
       // Drops keep falling into the puddles for a moment after the water stops.

@@ -410,29 +410,38 @@ function drainage(grid) {
           // Part of the skin on top of the car, as on a windscreen, a bonnet or a roof. The
           // lather follows the steepest way down that surface and keeps its depth in it,
           // so the layer you can see is the one that moves.
-          let low = here,
-            di = 0,
-            dk = 0
-          for (let b = -1; b <= 1; b++)
-            for (let a = -1; a <= 1; a++) {
-              const x = i + a,
-                z = k + b
-              if ((!a && !b) || x < 0 || z < 0 || x >= nx || z >= nz) continue
-              if (top[x + nx * z] < low) {
-                low = top[x + nx * z]
-                di = a
-                dk = b
-              }
-            }
+          // Read the slope over a hand's width, not from the next voxel, so a shallow
+          // windscreen still knows which way is down. Then step to one of the eight
+          // neighbours, chosen by a fixed dither so the average heading is the true one
+          // and the lather does not collect into ruler-straight channels.
+          const level = (x, z) => {
+            const t = x < 0 || z < 0 || x >= nx || z >= nz ? -1 : top[x + nx * z]
+            return Math.max(here - 8, Math.min(here + 8, t < 0 ? here - 8 : t))
+          }
+          const gx = level(i - 5, k) - level(i + 5, k),
+            gz = level(i, k - 5) - level(i, k + 5)
+          const steep = Math.max(Math.abs(gx), Math.abs(gz))
+          let di = 0,
+            dk = 0,
+            low = here
+          if (steep > 0) {
+            if (hash(i, j, k) * steep < Math.abs(gx)) di = Math.sign(gx)
+            if (hash(k, i, j + 7) * steep < Math.abs(gz)) dk = Math.sign(gz)
+            if (!di && !dk)
+              Math.abs(gx) > Math.abs(gz) ? (di = Math.sign(gx)) : (dk = Math.sign(gz))
+            const x = i + di,
+              z = k + dk
+            low = x < 0 || z < 0 || x >= nx || z >= nz ? -1 : top[x + nx * z]
+          }
           const fall = here - low,
             beside = i + di + nx * ny * (k + dk)
-          if (fall > 0 && fall <= 3 && low >= 0) {
+          if (steep > 0 && fall >= -1 && fall <= 3 && low >= 0) {
             const along = beside + nx * (j - fall)
-            to = j - fall >= 0 && region[along] ? along : beside + nx * low
+            to = j - fall >= 0 && j - fall < ny && region[along] ? along : beside + nx * low
           } else if (fall > 3 && below < 0) {
             // Over an edge with nothing underneath: on to whatever lies below, or the floor.
             to = low < 0 ? -1 : beside + nx * low
-          } else if (fall === 0) {
+          } else if (steep === 0) {
             // Dead level, as on a roof: spread towards the nearer edge of the car.
             const sx = i >= nx / 2 ? 1 : -1,
               sz = k >= nz / 2 ? 1 : -1
@@ -457,9 +466,9 @@ function drainage(grid) {
         }
         cells.push(c)
         falls.push(to)
-        // Lather finds lanes down a panel. Some strips run several times faster than others.
-        const lane = valueNoise(i * h * 9, 0, k * h * 9)
-        lanes.push(0.25 + 2.2 * lane * lane)
+        // Lather runs a little faster in some places than in others.
+        const lane = valueNoise(i * h * 4, 0, k * h * 4)
+        lanes.push(0.7 + 0.6 * lane)
       }
   return {
     cells: Int32Array.from(cells),
@@ -474,7 +483,7 @@ function drainage(grid) {
  */
 export function sag(grid) {
   if (!grid.lathered) return
-  const { nx, ny, min, h, data, shell, sums } = grid
+  const { nx, ny, min, h, data, shell, sums, region } = grid
   const { cells, falls, lanes } = (grid.drains ??= drainage(grid))
   let x0 = Infinity,
     y0 = Infinity,
@@ -484,41 +493,65 @@ export function sag(grid) {
     z1 = -1,
     any = false
   const drips = []
+  const layer = nx * ny
   for (let n = 0; n < cells.length; n++) {
     const c = cells[n],
       o = c * 4 + FOAM
-    const foam = data[o]
+    let foam = data[o]
     if (foam < 1) continue
     any = true
     const to = falls[n]
-    if (to === -2) continue
+    let changed = false
+    // Lather is sticky. It closes over gaps beside it, so a coat stays one piece and does
+    // not comb out into separate lines.
+    if (foam >= 60)
+      for (const beside of [c - 1, c + 1, c - layer, c + layer]) {
+        if (beside < 0 || beside >= region.length || !region[beside]) continue
+        // Only a gap with lather on its far side as well is closed, so the coat heals
+        // without creeping outwards.
+        const far = 2 * beside - c
+        if (far < 0 || far >= region.length || data[far * 4 + FOAM] < 60) continue
+        const give = Math.round((foam - data[beside * 4 + FOAM]) * 0.1)
+        if (give < 4) continue
+        data[beside * 4 + FOAM] += give
+        foam -= give
+        if (shell[beside]) sums[FOAM] += give
+        if (shell[c]) sums[FOAM] -= give
+        changed = true
+      }
     // Weight drives the slide, so a heavy clump outruns the coat under it and a thin film
-    // (under 45) clings where it is. That is what breaks a sheet of lather into tongues and blobs.
+    // (under 45) clings where it is.
     const load = foam / 255
-    if (foam < 45) continue
-    let moved = Math.round(lanes[n] * (foam * 0.015 + load * load * 24))
-    if (moved < 1) continue
-    if (to >= 0) {
+    let moved =
+      to === -2 || foam < 45 ? 0 : Math.round(lanes[n] * (foam * 0.015 + load * load * 24))
+    if (moved > 0 && to >= 0) {
       moved = Math.min(moved, 255 - data[to * 4 + FOAM])
-      if (moved <= 0) continue
-      data[to * 4 + FOAM] += moved
-      if (shell[to]) sums[FOAM] += moved
-      if (data[to * 4 + FOAM] >= 70 && !data[to * 4 + SOAPED]) {
-        data[to * 4 + SOAPED] = 255
-        if (shell[to]) grid.soaped++
+      if (moved > 0) {
+        data[to * 4 + FOAM] += moved
+        if (shell[to]) sums[FOAM] += moved
+        if (data[to * 4 + FOAM] >= 70 && !data[to * 4 + SOAPED]) {
+          data[to * 4 + SOAPED] = 255
+          if (shell[to]) grid.soaped++
+        }
       }
     }
-    data[o] -= moved
-    if (shell[c]) sums[FOAM] -= moved
+    if (moved > 0) {
+      foam -= moved
+      if (shell[c]) sums[FOAM] -= moved
+      changed = true
+    }
+    if (!changed) continue
+    data[o] = foam
     const i = c % nx,
       j = Math.floor(c / nx) % ny,
-      k = Math.floor(c / (nx * ny))
-    if (to === -1) drips.push(min.x + (i + 0.5) * h, min.y + j * h, min.z + (k + 0.5) * h, moved)
+      k = Math.floor(c / layer)
+    if (moved > 0 && to === -1)
+      drips.push(min.x + (i + 0.5) * h, min.y + j * h, min.z + (k + 0.5) * h, moved)
     if (i - 1 < x0) x0 = i - 1
     if (i + 1 > x1) x1 = i + 1
     const lowest = to >= 0 ? Math.min(j - 1, Math.floor(to / nx) % ny) : j - 1
     if (lowest < y0) y0 = lowest
-    if (j > y1) y1 = j
+    if (j + 1 > y1) y1 = j + 1
     if (k - 1 < z0) z0 = k - 1
     if (k + 1 > z1) z1 = k + 1
   }
@@ -529,7 +562,7 @@ export function sag(grid) {
     y0: Math.max(0, y0),
     z0: Math.max(0, z0),
     x1: Math.min(nx - 1, x1 + 1),
-    y1,
+    y1: Math.min(ny - 1, y1),
     z1: Math.min(grid.nz - 1, z1),
     drips,
   }
