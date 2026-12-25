@@ -67,7 +67,7 @@ Embedded viewers opt in with `createShowroom(canvas, { vehicle, washable: true, 
 
 ![Aventador in Profile view with the music spectrum below the paint name and the music switch beside the headlights](docs/showroom-controls.jpg)
 
-Each hall has its own looping soundtrack. Music starts automatically when the browser permits it, or on your first interaction. Use **Hall music** beside the headlights to fade it out or back in. The bars under the paint name follow the music. Switching cars keeps the track playing.
+Each hall has its own looping soundtrack. Music is off until you turn it on with **Hall music** beside the headlights, and the choice is remembered. The bars under the paint name follow the music. Switching cars keeps the track playing.
 
 Use **Detail** to inspect the lamps or **Roof** to look straight down. The sliders button opens the rendering controls. Toggle one effect at a time with the camera stationary to see what it contributes. Add `#roof` to a shared URL to open the top view.
 

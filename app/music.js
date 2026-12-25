@@ -7,7 +7,7 @@ const tracks = {
   alpine: 'alpine-hall.mp3',
   vector: 'light-tunnel.mp3',
   rotunda: 'oak-rotunda.mp3',
-  garage: 'underground.mp3',
+  garage: 'light-tunnel.mp3',
 }
 
 export function setupMusic(button, audio, canvas) {
@@ -24,7 +24,10 @@ export function setupMusic(button, audio, canvas) {
   bindSpectrum(canvas, audio, gain)
 
   let hall
-  let enabled = !new URLSearchParams(location.search).has('capture')
+  // Music stays off until the player asks for it. The choice is remembered.
+  let enabled =
+    localStorage.getItem('wash-music') === '1' &&
+    !new URLSearchParams(location.search).has('capture')
   let pauseTimer
   let request = 0
   const gestures = ['pointerdown', 'touchend', 'keydown']
@@ -85,7 +88,10 @@ export function setupMusic(button, audio, canvas) {
     pauseTimer = setTimeout(() => audio.pause(), 750)
   }
 
-  button.onclick = () => toggle(!enabled)
+  button.onclick = () => {
+    localStorage.setItem('wash-music', enabled ? '0' : '1')
+    toggle(!enabled)
+  }
   return (current) => {
     if (!current || hall === current) return
     hall = current

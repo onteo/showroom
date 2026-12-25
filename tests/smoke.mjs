@@ -66,12 +66,15 @@ try {
         !document.querySelector('#spectrum').hidden
       )
     }, file)
+  // Music is off until the player turns it on.
+  assert.equal(await music.getAttribute('aria-pressed'), 'false')
+  await music.click()
   assert.equal(await music.getAttribute('aria-pressed'), 'true')
   await playing('alpine-hall')
   for (const [hall, file] of [
     ['rotunda', 'oak-rotunda'],
     ['vector', 'light-tunnel'],
-    ...(hasGarage ? [['garage', 'underground']] : []),
+    ...(hasGarage ? [['garage', 'light-tunnel']] : []),
     ['alpine', 'alpine-hall'],
   ]) {
     const room = ['alpine', 'rotunda', 'vector', 'garage'].indexOf(hall) + 1
