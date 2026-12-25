@@ -5,8 +5,8 @@ import * as T from 'three'
 const LIMIT = 1400
 const kinds = {
   // Speed in m/s, cone half-angle in radians, point size in metres, opacity, emission per second.
-  water: { speed: 17, cone: 0.02, size: 0.022, alpha: 0.55, rate: 620, splash: 1 },
-  foam: { speed: 9, cone: 0.075, size: 0.06, alpha: 0.75, rate: 520, splash: 0.45 },
+  water: { speed: 19, cone: 0.024, size: 0.017, alpha: 0.4, rate: 380, splash: 1 },
+  foam: { speed: 9, cone: 0.07, size: 0.05, alpha: 0.6, rate: 380, splash: 0.45 },
   dry: { speed: 22, cone: 0.06, size: 0.07, alpha: 0.05, rate: 260, splash: 0 },
 }
 

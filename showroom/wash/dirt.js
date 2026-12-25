@@ -342,9 +342,12 @@ export function brush(grid, point, radius, tool, amount) {
             set(FOAM, lather - Math.max(1, flow * 6))
             rinsed += lather - data[o + FOAM]
           }
-          if (data[o + SOAPED] && data[o + DIRT]) {
-            const before = data[o + DIRT]
-            set(DIRT, before - Math.max(1, flow * 3))
+          // Loose dirt goes with the run-off too. Only the film waits for the lather.
+          const before = data[o + DIRT],
+            soaped = data[o + SOAPED] > 0,
+            least = soaped ? 0 : Math.min(before, FILM)
+          if (before > least) {
+            set(DIRT, Math.max(least, before - Math.max(1, flow * (soaped ? 5 : 3.2))))
             removed += before - data[o + DIRT]
           }
           set(WET, 255)
@@ -353,8 +356,8 @@ export function brush(grid, point, radius, tool, amount) {
           // Rinsing carries away the loosened dirt together with the foam.
           const floor = soaped ? 0 : Math.min(data[o + DIRT], FILM)
           const before = data[o + DIRT]
-          // A steady pass clears a panel. A quick swipe only thins the dirt.
-          set(DIRT, Math.max(floor, before - strength * (soaped ? 4.6 : 3.4)))
+          // One pass at an easy pace clears the middle of its band.
+          set(DIRT, Math.max(floor, before - strength * (soaped ? 11 : 7.5)))
           removed += before - data[o + DIRT]
           const lather = data[o + FOAM]
           set(FOAM, lather - strength * 9)

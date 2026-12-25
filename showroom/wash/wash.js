@@ -28,7 +28,7 @@ export const stages = [
 // How thick the lather must lie, averaged over the body, before the foam stage counts as done.
 const LATHER = 0.72
 // Brush radius in metres and strength per second.
-const reachOf = { water: [0.15, 1], foam: [0.17, 1], dry: [0.19, 1] }
+const reachOf = { water: [0.18, 1], foam: [0.18, 1], dry: [0.2, 1] }
 // Where the grip rests in front of the gun camera, and each nozzle in its model's own frame.
 const REST = new T.Vector3(0.25, -0.135, -0.7)
 const WASHER = new T.Vector3(0, 0.026, -0.765),
@@ -51,6 +51,63 @@ function load(url) {
   if (!models.has(url)) models.set(url, new GLTFLoader().loadAsync(url))
   return models.get(url)
 }
+// The export carries flat colours only. Give every part the small irregularities a real tool
+// has: moulding grain and smudges on plastic and rubber, fine scratches along turned metal.
+const gunNoise = `
+  varying vec3 gunPoint;
+  float gunHash(vec3 p){
+    p=fract(p*.3183099+.1);
+    p*=17.;
+    return fract(p.x*p.y*p.z*(p.x+p.y+p.z));
+  }
+  float gunGrain(vec3 x){
+    vec3 i=floor(x),f=fract(x);
+    f=f*f*(3.-2.*f);
+    vec2 e=vec2(0.,1.);
+    return mix(
+      mix(mix(gunHash(i),gunHash(i+e.yxx),f.x),mix(gunHash(i+e.xyx),gunHash(i+e.yyx),f.x),f.y),
+      mix(mix(gunHash(i+e.xxy),gunHash(i+e.yxy),f.x),mix(gunHash(i+e.xyy),gunHash(i+e.yyy),f.x),f.y),
+      f.z);
+  }
+`
+const gunSurface = `
+  float gunBroad=gunGrain(gunPoint*16.);
+  float gunMid=gunGrain(gunPoint*95.);
+  #ifdef GUN_METAL
+    // Machining marks run round the part, so they are long across the barrel axis.
+    float gunScratch=gunGrain(vec3(gunPoint.x*1400.,gunPoint.y*1400.,gunPoint.z*26.));
+    roughnessFactor=clamp(roughnessFactor*(.55+.9*gunScratch)+.14*(gunBroad-.3),.04,1.);
+    normal=normalize(normal+mat3(viewMatrix)*vec3(0.,0.,gunScratch-.5)*.09);
+    diffuseColor.rgb*=.86+.2*gunMid;
+  #else
+    vec3 gunPit=vec3(gunGrain(gunPoint*1300.),gunGrain(gunPoint*1300.+9.),gunGrain(gunPoint*1300.+21.))-.5;
+    normal=normalize(normal+mat3(viewMatrix)*gunPit*GUN_GRAIN);
+    // Handling leaves glossier patches and a little dust in between.
+    roughnessFactor=clamp(roughnessFactor+.26*(gunBroad-.5)+.12*(gunMid-.5),.1,1.);
+    diffuseColor.rgb*=.88+.24*gunBroad;
+  #endif
+`
+function weather(material) {
+  if (material.userData.weathered) return
+  material.userData.weathered = true
+  material.defines ??= {}
+  if (material.metalness > 0.5) material.defines.GUN_METAL = 1
+  else material.defines.GUN_GRAIN = material.roughness > 0.6 ? '0.5' : '0.16'
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec3 gunPoint;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n gunPoint=position;',
+      )
+    shader.fragmentShader =
+      gunNoise +
+      shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        '#include <normal_fragment_maps>\n' + gunSurface,
+      )
+  }
+}
 function buildGun({ scene }) {
   const gun = scene.clone()
   // The export carries the studio lights and camera of the source script.
@@ -59,7 +116,8 @@ function buildGun({ scene }) {
     if (node.isLight || node.isCamera) extra.push(node)
     if (node.isMesh) {
       node.castShadow = node.receiveShadow = true
-      node.material.envMapIntensity = 1
+      node.material.envMapIntensity = 1.25
+      weather(node.material)
     }
   })
   for (const node of extra) node.removeFromParent()
@@ -155,45 +213,108 @@ export function createWash({
   const spray = createSpray()
   const sprayScene = new T.Scene()
   sprayScene.add(spray.points)
-  // The droplets alone read as a dotted line. A faint solid core under them makes the jet
-  // one continuous stream that widens towards the car.
+  // The body of the jet is a ribbon that always faces the viewer, shaded as a dense white
+  // stream that tears into streaks and mist as it flies. The droplets ride on top of it.
+  const streamNoise = `
+    float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+    float noise2(vec2 p){
+      vec2 i=floor(p),f=fract(p);
+      f=f*f*(3.-2.*f);
+      return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1)),f.x),f.y);
+    }`
   const beam = new T.Mesh(
-    new T.CylinderGeometry(0.02, 0.004, 1, 12, 1, true).translate(0, 0.5, 0),
+    new T.PlaneGeometry(2, 1, 1, 20),
     new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
-      uniforms: { light: { value: 1 }, time: { value: 0 } },
+      uniforms: {
+        from: { value: new T.Vector3() },
+        to: { value: new T.Vector3() },
+        // Half width at the nozzle and at the target, density, and speed of the streaks.
+        shape: { value: new T.Vector4(0.004, 0.08, 0.8, 14) },
+        tint: { value: new T.Color(0.9, 0.95, 1) },
+        light: { value: 1 },
+        time: { value: 0 },
+      },
       vertexShader: `
-        varying vec3 across;
-        varying vec3 toEye;
-        varying float along;
+        uniform vec3 from,to;
+        uniform vec4 shape;
+        varying vec2 at;
+        varying float span;
         void main(){
-          along=position.y;
-          across=normalize(normalMatrix*normal);
-          vec4 mv=modelViewMatrix*vec4(position,1.);
-          toEye=normalize(-mv.xyz);
-          gl_Position=projectionMatrix*mv;
+          float along=position.y+.5;
+          vec3 p=mix(from,to,along);
+          vec3 axis=normalize(to-from);
+          vec3 side=normalize(cross(axis,normalize(cameraPosition-p)));
+          p+=side*position.x*mix(shape.x,shape.y,pow(along,.85));
+          at=vec2(position.x,along);
+          span=length(to-from);
+          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
-      fragmentShader: `
+      fragmentShader:
+        streamNoise +
+        `
+        uniform vec4 shape;
+        uniform vec3 tint;
         uniform float light,time;
-        varying vec3 across;
-        varying vec3 toEye;
-        varying float along;
+        varying vec2 at;
+        varying float span;
         void main(){
-          // Dense through the middle, thin at the silhouette, and breaking up as it flies.
-          float core=pow(abs(dot(normalize(across),toEye)),1.6);
-          float pulse=.8+.2*sin(along*90.-time*70.);
-          float fade=smoothstep(0.,.03,along)*mix(.5,.16,along);
-          gl_FragColor=vec4(vec3(.86,.93,1.)*light,core*pulse*fade);
+          float s=at.x,d=at.y*span,t=time*shape.w;
+          // Thick through the middle, feathered at the rim.
+          float core=exp(-s*s*4.2)*smoothstep(1.,.5,abs(s));
+          // Long streaks that wander sideways, and a finer grain racing over them.
+          float wander=noise2(vec2(d*2.4-t*.4,3.))*1.6;
+          float streak=noise2(vec2(s*6.+wander,d*4.-t));
+          float grain=noise2(vec2(s*26.,d*20.-t*2.3));
+          // Solid at the nozzle. Further out the stream opens into ragged sheets.
+          float torn=mix(1.,.3+.9*streak,smoothstep(.04,.55,at.y));
+          float alpha=shape.z*core*torn*(.72+.45*grain)*smoothstep(0.,.015,at.y)*mix(1.,.7,at.y);
+          gl_FragColor=vec4(tint*light*(.84+.22*grain),clamp(alpha,0.,1.));
         }`,
     }),
   )
   beam.frustumCulled = false
   beam.visible = false
-  sprayScene.add(beam)
-  const UP = new T.Vector3(0, 1, 0),
-    surface = new T.Vector3(),
+  // Where the stream lands it bursts into a flat crown of spray, seen as a flickering disc.
+  const burst = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        tint: beam.material.uniforms.tint,
+        light: { value: 1 },
+        time: { value: 0 },
+        power: { value: 1 },
+      },
+      vertexShader: `
+        varying vec2 at;
+        void main(){
+          at=position.xy;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:
+        streamNoise +
+        `
+        uniform vec3 tint;
+        uniform float light,time,power;
+        varying vec2 at;
+        void main(){
+          float r=length(at),turn=atan(at.y,at.x);
+          // Jets of spray shoot outwards and die at the rim.
+          float rays=noise2(vec2(turn*3.+r*2.,r*3.-time*10.))*(.45+.55*noise2(vec2(turn*9.+2.,r*7.-time*17.)));
+          float crown=smoothstep(1.,.2,r)*smoothstep(.02,.3,r)*rays*1.7;
+          float heart=exp(-r*r*14.)*.75;
+          gl_FragColor=vec4(tint*light,clamp((crown+heart)*power,0.,1.));
+        }`,
+    }),
+  )
+  burst.frustumCulled = false
+  burst.visible = false
+  sprayScene.add(beam, burst)
+  const surface = new T.Vector3(),
     reachTo = new T.Vector3()
 
   const gunScene = new T.Scene()
@@ -215,6 +336,12 @@ export function createWash({
   key.shadow.normalBias = 0.004
   key.shadow.radius = 5
   gunScene.add(key, key.target)
+  // A cool light from behind and to the left draws a bright edge along the barrel and the
+  // knuckles, the way a window behind the washer would.
+  const rim = new T.DirectionalLight(0xcfe4ff, 1.5)
+  rim.position.set(-1.1, 0.5, -1.4)
+  rim.target.position.set(0.15, -0.15, -0.7)
+  gunScene.add(rim, rim.target)
   let disposed = false
   // The foam cannon is a different gun from the washer. Both share the hand.
   const washer = new T.Group(),
@@ -601,13 +728,28 @@ export function createWash({
       const landed = spraying && onCar && tool !== 'dry'
       if (landed) facing(grid, hit, surface)
       spray.update(dt, nozzle, hit, kind, landed ? surface : undefined)
-      beam.visible = spraying && tool === 'water'
+      beam.visible = burst.visible = spraying && tool !== 'dry'
       if (beam.visible) {
-        reachTo.copy(hit).sub(nozzle)
-        beam.position.copy(nozzle)
-        beam.scale.set(1, reachTo.length(), 1)
-        beam.quaternion.setFromUnitVectors(UP, reachTo.normalize())
-        beam.material.uniforms.time.value = (beam.material.uniforms.time.value + dt) % 100
+        const [radius] = reachOf[tool]
+        const wide = radius * T.MathUtils.clamp(0.75 + nozzle.distanceTo(hit) * 0.13, 0.8, 1.7)
+        const look = beam.material.uniforms
+        look.from.value.copy(nozzle)
+        look.to.value.copy(hit)
+        if (tool === 'foam') {
+          look.shape.value.set(0.012, wide * 0.85, 0.92, 6)
+          look.tint.value.setRGB(1, 1, 1)
+        } else {
+          look.shape.value.set(0.004, wide * 0.5, 0.8, 15)
+          look.tint.value.setRGB(0.9, 0.95, 1)
+        }
+        look.time.value = (look.time.value + dt) % 100
+        // Keep the crown just in front of the panel so the car does not cut it in half.
+        reachTo.copy(camera.position).sub(hit).normalize()
+        burst.position.copy(hit).addScaledVector(reachTo, 0.12)
+        burst.quaternion.copy(camera.quaternion)
+        burst.scale.setScalar(wide * (tool === 'foam' ? 1.5 : 1.9))
+        burst.material.uniforms.time.value = look.time.value
+        burst.material.uniforms.power.value = tool === 'foam' ? 0.75 : 1
       }
       if (puddles.flow(dt)) moving = true
       // Drops keep falling into the puddles for a moment after the water stops.
@@ -637,12 +779,13 @@ export function createWash({
       spray.points.material.uniforms.scale.value =
         size.y / (2 * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))
       spray.points.material.uniforms.light.value.setScalar(night ? 0.5 : 1.05)
-      beam.material.uniforms.light.value = night ? 0.5 : 1.05
+      beam.material.uniforms.light.value = burst.material.uniforms.light.value = night ? 0.5 : 1.05
       if (spray.active || beam.visible) renderer.render(sprayScene, camera)
       if (gun.visible && gun.children.length) {
         gunScene.environment = scene.environment
         gunScene.environmentIntensity = scene.environmentIntensity
         key.intensity = night ? 1.1 : 2.4
+        rim.intensity = night ? 0.9 : 1.5
         renderer.render(gunScene, gunCamera)
       }
       renderer.autoClear = clear
@@ -656,8 +799,10 @@ export function createWash({
       canvas.removeEventListener('pointercancel', release)
       window.removeEventListener('blur', release)
       spray.dispose()
-      beam.geometry.dispose()
-      beam.material.dispose()
+      for (const mesh of [beam, burst]) {
+        mesh.geometry.dispose()
+        mesh.material.dispose()
+      }
       volume.dispose()
       if (floor) {
         floor.wetMap.value = dryFloor

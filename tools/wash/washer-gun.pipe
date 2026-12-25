@@ -30,6 +30,42 @@ trigger = box(0.012, 0.014, 0.058, at=(0,0.022,-0.034)) | bevel(vertical, 0.004,
 guard = tube(spline([(0,0.085,-0.002),(0,0.075,-0.040),(0,0.040,-0.078),(0,-0.005,-0.088)],8), r=0.0045)
   | mat("plastic", color="#23262b", roughness=0.45)
 
+# Details that catch the light: screws in bosses, rubber pads, a stripe, a gauge, a label.
+_sy = [-0.060, 0.020, 0.095, 0.120, -0.020]
+_sz = [0.030, 0.008, 0.018, 0.038, 0.046]
+bosses = pipe(0.0054, 0.0031, 0.0018, at=[(sx*0.0222,_sy[i],_sz[i]) for sx in (-1,1) for i in range(5)], rot=(0,90,0))
+  | mat("plastic", color="#1a1c20", roughness=0.5)
+screws = cyl(0.0030, 0.0014, axis=x, at=[(sx*0.0221,_sy[i],_sz[i]) for sx in (-1,1) for i in range(5)])
+  | mat("steel", roughness=0.28)
+pads = box(0.0018, 0.052, 0.020, at=[(sx*0.0224,-0.028,0.027) for sx in (-1,1)]) | bevel(all, 0.0006, segs=2)
+  | mat("rubber", color="#0d0e10", roughness=0.9)
+pad_ribs = box(0.0026, 0.0022, 0.016, at=[(sx*0.0224,-0.048+0.0058*i,0.027) for sx in (-1,1) for i in range(8)])
+  | mat("rubber", color="#08090a", roughness=0.95)
+stripes = box(0.0014, 0.100, 0.0050, at=[(sx*0.0224,0.062,0.0425) for sx in (-1,1)]) | bevel(all, 0.0005, segs=2)
+  | mat("plastic", color="#f2b705", roughness=0.3, clearcoat=0.6)
+lock = cyl(0.0042, 0.0070, axis=x, at=(-0.0225,0.046,0.0130)) | bevel(all, 0.0008, segs=2)
+  | mat("plastic", color="#d8301f", roughness=0.35, clearcoat=0.5)
+label = box(0.0005, 0.030, 0.013, at=(-0.0222,0.064,0.0235)) | mat("plastic", color="#f1f0ea", roughness=0.55)
+label_bar = box(0.0007, 0.030, 0.0032, at=(-0.0222,0.064,0.0282)) | mat("plastic", color="#d8301f", roughness=0.5)
+label_lines = box(0.0007, 0.022, 0.0009, at=[(-0.0222,0.062,0.0245-0.0024*i) for i in range(3)])
+  | mat("plastic", color="#17181a", roughness=0.6)
+dial_cap = cyl(0.0085, 0.004, axis=y, at=(0,-0.0935,0.030)) | bevel(all, 0.001, segs=2) | mat("steel", roughness=0.25)
+dial_grip = box(0.0016, 0.011, 0.0030) | move(0,-0.086,0.0170) | radial(20, axis=y) | move(0,0,0.030)
+  | mat("plastic", color="#c99704", roughness=0.45)
+
+# Pressure gauge on a short brass stem, face up towards the user.
+gauge_stem = cyl(0.0050, 0.010, at=(0,-0.052,0.060)) | mat("brass", wear=0.3)
+gauge_case = cyl(0.0180, 0.012, at=(0,-0.052,0.071)) | bevel(all, 0.0015, segs=3) | mat("chrome")
+gauge_face = cyl(0.0152, 0.0008, at=(0,-0.052,0.0772)) | mat("ceramic", color="#f6f5f0", roughness=0.4, clearcoat=1.0)
+gauge_ticks = cyl(0.0007, 0.0006, at=[(0.0125*cos(radians(200-22*i)),-0.052+0.0125*sin(radians(200-22*i)),0.0778) for i in range(11)])
+  | mat("plastic", color="#111214", roughness=0.5)
+gauge_zone = cyl(0.0011, 0.0006, at=[(0.0125*cos(radians(24-11*i)),-0.052+0.0125*sin(radians(24-11*i)),0.0778) for i in range(4)])
+  | mat("plastic", color="#d8301f", roughness=0.5)
+gauge_needle = box(0.0010, 0.0125, 0.0006, at=(0,-0.046,0.0782)) | rot(0,0,-38, origin=(0,-0.052,0.0782))
+  | mat("plastic", color="#d8301f", roughness=0.4)
+gauge_hub = cyl(0.0022, 0.0016, at=(0,-0.052,0.0784)) | mat("steel", roughness=0.25)
+gauge_rim = torus(0.0166, 0.0017, at=(0,-0.052,0.0772)) | mat("chrome")
+
 # Lance: brass coupling, insulated sleeve, steel tube, angled nozzle with guard.
 coupling = cyl(0.0135, 0.034, axis=y, at=(0,0.166,0.026)) | bevel(all, 0.002, segs=2) | mat("brass", wear=0.35)
 nut = polygon(6, 0.0165, 0.014) | rot(90,0,0) | move(0,0.190,0.026) | mat("brass", wear=0.35)
@@ -37,12 +73,16 @@ sleeve = cyl(0.0155, 0.150, axis=y, at=(0,0.275,0.026)) | bevel(all, 0.004, segs
   | mat("rubber", color="#111316", roughness=0.8)
 sleeve_ribs = torus(0.0155, 0.0022, at=[(0,0.215+0.020*i,0.026) for i in range(7)], rot=(90,0,0))
   | mat("rubber", color="#0a0b0d", roughness=0.9)
-lance = cyl(0.0085, 0.360, axis=y, at=(0,0.520,0.026)) | mat("brushed_steel", wear=0.3)
+lance = cyl(0.0085, 0.360, axis=y, at=(0,0.520,0.026)) | mat("steel", roughness=0.16, wear=0.2)
+lance_rings = torus(0.0090, 0.0016, at=[(0,0.372,0.026),(0,0.680,0.026)], rot=(90,0,0)) | mat("brass", wear=0.3)
+collar_grip = box(0.0018, 0.020, 0.0026) | move(0,0.345,0.0168) | radial(22, axis=y) | move(0,0,0.026)
+  | mat("steel", roughness=0.3)
 tip_nut = polygon(6, 0.0125, 0.020) | rot(90,0,0) | move(0,0.705,0.026) | mat("brass", wear=0.3)
 nozzle = cone(0.0105, 0.0070, 0.036) | rot(-90,0,0) | move(0,0.735,0.026) | mat("brass", wear=0.3)
 nozzle_guard = pipe(0.019, 0.016, 0.040) | rot(90,0,0) | move(0,0.742,0.026)
   | mat("plastic", color="#f2b705", roughness=0.4)
 
+hose_ferrule = cyl(0.0108, 0.026, at=(0,-0.0725,-0.156)) | bevel(all, 0.0012, segs=2) | rot(-5,0,0, origin=(0,-0.071,-0.135)) | mat("steel", roughness=0.3)
 # High pressure hose leaving the foot of the grip.
 hose_nut = cyl(0.012, 0.022, at=(0,-0.070,-0.130)) | mat("brass", wear=0.4)
 hose = tube(spline([(0,-0.071,-0.135),(0,-0.080,-0.230),(0.030,-0.130,-0.360),(0.110,-0.260,-0.470),(0.220,-0.470,-0.520)],10), r=0.0085)
