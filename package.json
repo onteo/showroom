@@ -22,14 +22,19 @@
     "docs:shots:licensed": "vite build --mode licensed-pages && node tools/readme-shots.mjs --licensed",
     "build:pages:licensed": "vite build --base=/showroom/ --mode licensed-pages",
     "build:pages:chiron": "vite build --base=/showroom/ --mode chiron-pages",
-    "build:pages": "vite build --base=/showroom/"
+    "build:pages": "vite build --base=/showroom/",
+    "app:sync": "vite build && LANG=en_US.UTF-8 cap sync"
   },
   "keywords": [],
   "type": "module",
   "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/ios": "^7.6.11",
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
