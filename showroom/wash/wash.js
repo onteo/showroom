@@ -672,27 +672,59 @@ export function createWash({
       let moving = poseGun(dt)
       nozzleInWorld()
       // Water takes time to arrive. Remember where the gun has pointed, and draw the stream
-      // as the path of everything still in flight, so it bends when the gun swings and the
-      // far end trails behind.
+      // as the water that is still in the air: each bit keeps the heading it left with, at
+      // the speed of the stream, until it reaches what it was aimed at. So the stream bends
+      // when the gun swings, and when the aim jumps from the car to the far wall the old
+      // water still finishes its flight to the car while the new water heads out.
       clock += dt
-      const mark = trail.length > 150 ? trail.shift() : { n: new T.Vector3(), h: new T.Vector3() }
+      const mark =
+        trail.length > 170
+          ? trail.shift()
+          : { n: new T.Vector3(), h: new T.Vector3(), d: new T.Vector3() }
       mark.t = clock
       mark.n.copy(nozzle)
       mark.h.copy(hit)
+      mark.len = mark.d.copy(hit).sub(nozzle).length()
+      mark.d.divideScalar(mark.len || 1)
       mark.on = onCar
       trail.push(mark)
-      const flight = nozzle.distanceTo(hit) / speeds[tool]
-      const path = beam.material.uniforms.path.value
-      let landOn = onCar
-      for (let q = 0, at = trail.length - 1; q < path.length; q++) {
-        const s = q / (path.length - 1)
-        while (at > 0 && trail[at].t > clock - s * flight) at--
-        path[q].lerpVectors(trail[at].n, trail[at].h, s)
-        landOn = trail[at].on
+      const speed = speeds[tool]
+      let at = trail.length - 1
+      // Where the water that left the nozzle `age` seconds ago is now.
+      const flown = (age, out) => {
+        while (at > 0 && trail[at].t > clock - age) at--
+        const far = speed * age,
+          // Water aimed past the car loses its drive after six metres and arcs to the floor.
+          droop = trail[at].on ? 0 : Math.max(0, far - 6)
+        out.copy(trail[at].n).addScaledVector(trail[at].d, far)
+        out.y -= 0.07 * droop * droop
+        return trail[at]
       }
-      path[0].copy(nozzle)
-      land.copy(path[path.length - 1])
-      const arrived = spraying && clock - sprayStart >= flight
+      const oldest = spraying ? Math.min(clock - sprayStart, 2.6) : 0
+      let reach = oldest,
+        landOn = false,
+        arrived = false
+      for (let age = 0; age <= oldest; age += 1 / 90) {
+        const from = flown(age, land)
+        if (speed * age >= from.len) {
+          land.copy(from.h)
+          landOn = from.on
+        } else if (age === 0 || land.y > 0) continue
+        else land.y = 0
+        reach = age
+        arrived = true
+        break
+      }
+      const path = beam.material.uniforms.path.value
+      at = trail.length - 1
+      let span = 0
+      for (let q = 0; q < path.length; q++) {
+        flown((reach * q) / (path.length - 1), path[q])
+        if (q === 0) path[0].copy(nozzle)
+        else if (q === path.length - 1 && arrived) path[q].copy(land)
+        if (q) span += path[q].distanceTo(path[q - 1])
+      }
+      if (!arrived) land.copy(path[path.length - 1])
       let kind
       if (spraying) {
         kind = tool
@@ -774,8 +806,8 @@ export function createWash({
         const [radius] = reachOf[tool]
         const wide = radius * T.MathUtils.clamp(0.75 + nozzle.distanceTo(land) * 0.13, 0.8, 1.7)
         const look = beam.material.uniforms
-        look.grow.value = Math.min(1, (clock - sprayStart) / Math.max(flight, 0.001))
-        look.span.value = nozzle.distanceTo(land)
+        look.grow.value = 1
+        look.span.value = span
         if (tool === 'foam') {
           look.shape.value.set(0.012, wide * 0.85, 0.92, 6)
           look.tint.value.setRGB(1, 1, 1)
