@@ -180,17 +180,28 @@
     <section id="wash" aria-label="Araba yıkama" hidden>
       <p id="wash-hint" aria-live="polite"></p>
       <div class="wash-bar">
-        <div id="wash-tools" role="group" aria-label="Yıkama aleti">
-          <button data-tool="water" aria-pressed="true" aria-keyshortcuts="Q" title="Su (Q)">
-            <i data-lucide="droplets"></i><span>Su</span>
-          </button>
-          <button data-tool="foam" aria-pressed="false" aria-keyshortcuts="W" title="Köpük (W)">
-            <i data-lucide="spray-can"></i><span>Köpük</span>
-          </button>
-          <button data-tool="dry" aria-pressed="false" aria-keyshortcuts="E" title="Kurut (E)">
-            <i data-lucide="wind"></i><span>Kurut</span>
-          </button>
-        </div>
+        <ol id="wash-steps" aria-label="Yıkama adımları">
+          <li>
+            <button data-stage="0" aria-pressed="true">
+              <b>1</b><i data-lucide="droplets"></i><span>Ön yıkama</span>
+            </button>
+          </li>
+          <li>
+            <button data-stage="1" aria-pressed="false" disabled>
+              <b>2</b><i data-lucide="spray-can"></i><span>Köpük</span>
+            </button>
+          </li>
+          <li>
+            <button data-stage="2" aria-pressed="false" disabled>
+              <b>3</b><i data-lucide="shower-head"></i><span>Durulama</span>
+            </button>
+          </li>
+          <li>
+            <button data-stage="3" aria-pressed="false" disabled>
+              <b>4</b><i data-lucide="wind"></i><span>Kurulama</span>
+            </button>
+          </li>
+        </ol>
         <div class="wash-meter" title="Temizlik">
           <div class="wash-track"><i id="wash-fill"></i></div>
           <output id="wash-clean">0%</output>

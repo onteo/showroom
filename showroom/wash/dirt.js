@@ -193,6 +193,9 @@ export function soil(grid) {
   grid.initial = dirt
   grid.sums = [dirt, 0, 0, 0]
   grid.soaped = 0
+  grid.rinsed = 0
+  grid.stage = 0
+  grid.floor?.fill(0)
 }
 
 // Walk the pointer ray through the occupancy grid. This replaces a triangle raycast, which
@@ -283,17 +286,25 @@ export function brush(grid, point, radius, tool, amount) {
           data[o + channel] = value
         }
         if (tool === 'water') {
-          const soaped = data[o + SOAPED] > 0
+          const soaped = data[o + SOAPED] > 200
           // Rinsing carries away the loosened dirt together with the foam.
           const floor = soaped ? 0 : Math.min(data[o + DIRT], FILM)
           set(DIRT, Math.max(floor, data[o + DIRT] - strength * (soaped ? 9 : 5)))
           set(FOAM, data[o + FOAM] - strength * 8)
           set(WET, 255)
+          if (!data[o + SOAPED]) {
+            // Half value: rinsed once, not yet soaped.
+            if (counted) grid.rinsed++
+            data[o + SOAPED] = 128
+          }
         } else if (tool === 'foam') {
           set(FOAM, data[o + FOAM] + strength * 7)
           set(WET, 255)
-          if (!data[o + SOAPED]) {
-            if (counted) grid.soaped++
+          if (data[o + SOAPED] < 200) {
+            if (counted) {
+              grid.soaped++
+              if (!data[o + SOAPED]) grid.rinsed++
+            }
             data[o + SOAPED] = 255
           }
         } else if (tool === 'dry') {
@@ -305,13 +316,14 @@ export function brush(grid, point, radius, tool, amount) {
 }
 
 export function progress(grid) {
-  const { sums, initial, cells, soaped } = grid
+  const { sums, initial, cells, soaped, rinsed } = grid
   const full = 255 * Math.max(1, cells)
   return {
     // The orbit camera cannot see sills and recesses near the floor, so a few percent of the
     // shell stays out of reach. Scale the meter so a visibly spotless car reads as finished.
     clean: Math.min(1, (1 - sums[DIRT] / Math.max(1, initial)) / REACHABLE),
     soaped: soaped / Math.max(1, cells),
+    rinsed: rinsed / Math.max(1, cells),
     foam: sums[FOAM] / full,
     wet: sums[WET] / full,
   }
@@ -371,7 +383,9 @@ const surface = `
     vec3 froth=vec3(washNoise(washPoint*120.+3.),washNoise(washPoint*120.+13.),washNoise(washPoint*120.+23.))-.5;
     normal=normalize(normal+mat3(viewMatrix)*froth*.9*foam);
     washCover=max(washCover,foam);
-    washGlow=suds*foam*.11;
+    // Light scatters inside the lather and leaks out again, strongest along the silhouette.
+    float rim=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);
+    washGlow=suds*foam*(.1+.16*rim);
 
     // Standing water darkens rough surfaces and beads on a clean clearcoat.
     float wet=washState.b*(1.-foam);
@@ -476,6 +490,45 @@ export function createVolume(grid) {
       box.min.set(x0, y0, z0)
       box.max.set(x1 + 1, y1 + 1, z1 + 1)
       renderer.copyTextureToTexture(source, texture, box, corner.set(x0, y0, z0))
+    },
+    refresh() {
+      texture.needsUpdate = true
+    },
+    dispose() {
+      texture.dispose()
+    },
+  }
+}
+
+// Water that misses the car, or runs off it, pools on the floor. One byte per 5.5 cm.
+export const FLOOR_SPAN = 14
+const FLOOR_SIZE = 256
+export function createPuddles(grid) {
+  const data = (grid.floor ??= new Uint8Array(FLOOR_SIZE * FLOOR_SIZE))
+  const texture = new T.DataTexture(data, FLOOR_SIZE, FLOOR_SIZE, T.RedFormat)
+  texture.minFilter = texture.magFilter = T.LinearFilter
+  texture.unpackAlignment = 1
+  texture.needsUpdate = true
+  return {
+    texture,
+    // amount is signed. The dryer passes a negative value.
+    splash(x, z, radius, amount) {
+      const scale = FLOOR_SIZE / FLOOR_SPAN
+      const cx = (x / FLOOR_SPAN + 0.5) * FLOOR_SIZE,
+        cy = (z / FLOOR_SPAN + 0.5) * FLOOR_SIZE,
+        r = radius * scale
+      const x0 = Math.max(0, Math.floor(cx - r)),
+        x1 = Math.min(FLOOR_SIZE - 1, Math.ceil(cx + r))
+      const y0 = Math.max(0, Math.floor(cy - r)),
+        y1 = Math.min(FLOOR_SIZE - 1, Math.ceil(cy + r))
+      for (let j = y0; j <= y1; j++)
+        for (let i = x0; i <= x1; i++) {
+          const q = ((i + 0.5 - cx) ** 2 + (j + 0.5 - cy) ** 2) / (r * r)
+          if (q >= 1) continue
+          const c = i + FLOOR_SIZE * j
+          data[c] = Math.max(0, Math.min(255, data[c] + amount * (1 - q) * 255))
+        }
+      texture.needsUpdate = true
     },
     refresh() {
       texture.needsUpdate = true

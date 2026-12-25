@@ -2,12 +2,30 @@
 // own lens, so it keeps one size on screen while the showroom camera zooms.
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { createGrid, createVolume, installWash, trace, brush, progress, soil } from './dirt.js'
+import {
+  createGrid,
+  createVolume,
+  createPuddles,
+  installWash,
+  trace,
+  brush,
+  progress,
+  soil,
+} from './dirt.js'
 import { createSpray } from './spray.js'
 
 export const tools = ['water', 'foam', 'dry']
+// A wash always runs in this order. Each stage fixes its tool and unlocks the next one.
+export const stages = [
+  { id: 'prewash', tool: 'water' },
+  { id: 'foam', tool: 'foam' },
+  { id: 'rinse', tool: 'water' },
+  { id: 'dry', tool: 'dry' },
+]
+// The share of the shell a player can be expected to cover before a stage counts as done.
+const COVERED = 0.86
 // Brush radius in metres and strength per second.
-const reachOf = { water: [0.15, 1.5], foam: [0.2, 1.1], dry: [0.22, 1.2] }
+const reachOf = { water: [0.2, 1.6], foam: [0.2, 1.1], dry: [0.22, 1.2] }
 // Where the grip rests in front of the gun camera, and the nozzle in the model's own frame.
 const REST = new T.Vector3(0.27, -0.165, -0.62)
 const NOZZLE = new T.Vector3(0, 0.026, -0.765)
@@ -29,6 +47,15 @@ function loadGun(url) {
       if (node.isMesh) {
         node.castShadow = node.receiveShadow = true
         node.material.envMapIntensity = 1
+        // Thin rubber lets some light through. A soft sheen along the silhouette stands in
+        // for that glow and separates the glove from a dark hall.
+        if (node.material.name === 'rubber' && node.material.color.b > 0.3) {
+          node.material.sheen = 0.9
+          node.material.sheenRoughness = 0.45
+          node.material.sheenColor = new T.Color(0.42, 0.66, 1)
+          node.material.clearcoat = 0.35
+          node.material.clearcoatRoughness = 0.38
+        }
       }
     })
     for (const node of extra) node.removeFromParent()
@@ -43,6 +70,7 @@ export function createWash({
   camera,
   canvas,
   controls,
+  floor,
   assets,
   invalidate,
   onChange,
@@ -58,6 +86,9 @@ export function createWash({
   uniforms.washMatrix.value.copy(volume.matrix)
   uniforms.washOn.value = 1
   installWash(root, uniforms)
+  const puddles = createPuddles(grid)
+  const dryFloor = floor?.wetMap.value
+  if (floor) floor.wetMap.value = puddles.texture
   renderer.shadowMap.enabled = true
 
   const spray = createSpray()
@@ -90,8 +121,10 @@ export function createWash({
     invalidate()
   })
 
+  // A cached car returns at the stage where the player left it.
+  let current = Math.min(grid.stage, stages.length - 1)
   let enabled = true,
-    tool = 'water',
+    tool = stages[current].tool,
     spraying = false,
     done = false,
     pointerId
@@ -102,7 +135,7 @@ export function createWash({
     ray = new T.Raycaster(),
     hit = new T.Vector3(),
     nozzle = new T.Vector3(),
-    floor = new T.Plane(new T.Vector3(0, 1, 0), 0)
+    ground = new T.Plane(new T.Vector3(0, 1, 0), 0)
   let onCar = false,
     recoil = 0,
     shown = 0,
@@ -111,7 +144,7 @@ export function createWash({
   function aimAt() {
     ray.setFromCamera(pointer, camera)
     onCar = trace(grid, ray.ray.origin, ray.ray.direction, hit)
-    if (!onCar && !ray.ray.intersectPlane(floor, hit))
+    if (!onCar && !ray.ray.intersectPlane(ground, hit))
       hit.copy(ray.ray.direction).multiplyScalar(12).add(ray.ray.origin)
     return onCar
   }
@@ -159,10 +192,39 @@ export function createWash({
     if (!force && now - lastReport < 120) return
     lastReport = now
     const p = progress(grid)
-    const finished = p.clean > 0.985 && p.foam < 0.03 && p.wet < 0.06
+    // How far each stage has come, in washing order.
+    const steps = [
+      Math.min(1, p.rinsed / COVERED),
+      Math.min(1, p.soaped / COVERED),
+      // Even a little leftover lather shows as white streaks, so the rinse has to be thorough.
+      Math.min(p.clean / 0.985, 1 - Math.max(0, p.foam - 0.006) / 0.3),
+      1 - Math.max(0, p.wet - 0.06) / 0.94,
+    ].map((value) => Math.max(0, Math.min(1, value)))
+    // Stages only move forward, so a finished one stays ticked when later work disturbs it.
+    let advanced = false
+    while (grid.stage < stages.length && steps[grid.stage] >= 1) {
+      grid.stage++
+      advanced = true
+    }
+    if (advanced && grid.stage < stages.length) {
+      current = grid.stage
+      tool = stages[current].tool
+    }
+    const finished = grid.stage >= stages.length
     const first = finished && !done
     done = finished
-    onChange?.({ enabled, tool, spraying, done, celebrate: first, ...p })
+    onChange?.({
+      enabled,
+      tool,
+      spraying,
+      done,
+      celebrate: first,
+      stage: current,
+      unlocked: Math.min(grid.stage, stages.length - 1),
+      // A stage that has not started reads as empty, even if its measure happens to be met.
+      steps: steps.map((value, i) => (i < grid.stage ? 1 : i > grid.stage ? 0 : value)),
+      ...p,
+    })
   }
 
   const local = new T.Vector3(),
@@ -234,10 +296,21 @@ export function createWash({
       tool = id
       report(true)
     },
+    // Go back to a finished stage or on to the one just unlocked. Later stages stay locked.
+    setStage(index) {
+      if (!stages[index] || index > grid.stage) return false
+      current = index
+      tool = stages[index].tool
+      report(true)
+      return true
+    },
     reset() {
       soil(grid)
       volume.refresh()
+      puddles.refresh()
       done = false
+      current = 0
+      tool = stages[0].tool
       invalidate()
       report(true)
     },
@@ -263,6 +336,15 @@ export function createWash({
         if (onCar) {
           const touched = brush(grid, hit, radius * spread, tool, (strength * dt) / spread)
           if (touched) volume.upload(renderer, touched)
+          // Whatever lands on the body runs down and collects underneath.
+          puddles.splash(hit.x, hit.z, 0.5, (tool === 'dry' ? -0.5 : 0.3) * dt)
+        } else if (hit.y < 0.05) {
+          puddles.splash(
+            hit.x,
+            hit.z,
+            tool === 'dry' ? 0.5 : 0.32,
+            (tool === 'dry' ? -1.6 : 1.3) * dt,
+          )
         }
         report(false)
         moving = true
@@ -297,6 +379,8 @@ export function createWash({
       window.removeEventListener('blur', release)
       spray.dispose()
       volume.dispose()
+      if (floor) floor.wetMap.value = dryFloor
+      puddles.dispose()
       key.shadow.map?.dispose()
     },
   }

@@ -89,6 +89,7 @@ export function createLighting(
     }
   }
   update.beginSample = beginSample
+  update.floorUniforms = original.uniforms
   update.setHall = (id, maps) => {
     if (space === id) return
     const next = architecture(id, maps)

@@ -33,8 +33,8 @@ export function createSpray() {
         vec4 mv=modelViewMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*mv;
         float life=clamp(state.x/max(state.y,.0001),0.,1.);
-        fade=state.w*smoothstep(0.,.25,life);
-        gl_PointSize=state.x>0.?clamp(state.z*scale/max(.05,-mv.z),1.,220.):0.;
+        fade=state.w*smoothstep(0.,.25,life)*smoothstep(1.,.8,life);
+        gl_PointSize=state.x>0.?clamp(state.z*scale/max(.05,-mv.z),1.,420.):0.;
       }`,
     fragmentShader: `
       uniform vec3 light;
@@ -123,12 +123,31 @@ export function createSpray() {
             velocity[o] = -velocity[o] * back + (Math.random() - 0.5) * 3.2 * splash[i]
             velocity[o + 1] = -velocity[o + 1] * back + (Math.random() - 0.2) * 2.6 * splash[i]
             velocity[o + 2] = -velocity[o + 2] * back + (Math.random() - 0.5) * 3.2 * splash[i]
+            if (Math.random() < 0.06) {
+              // A few droplets atomise into a haze that hangs in the room light.
+              velocity[o] *= 0.25
+              velocity[o + 1] = 0.25 + 0.3 * Math.random()
+              velocity[o + 2] *= 0.25
+              const life = 1.4 + 1.6 * Math.random()
+              state[i * 4] = state[i * 4 + 1] = life
+              state[i * 4 + 2] *= 12 + 8 * Math.random()
+              state[i * 4 + 3] *= 0.045
+              reach[i] = -2
+              continue
+            }
             const life = 0.22 + 0.4 * Math.random()
             state[i * 4] = state[i * 4 + 1] = life
             state[i * 4 + 2] *= 1.5 + 1.3 * Math.random()
             state[i * 4 + 3] *= 0.13
             reach[i] = -1
           }
+        } else if (reach[i] < -1.5) {
+          // Haze drifts and slows. It does not fall.
+          const drag = Math.exp(-1.2 * dt)
+          velocity[o] *= drag
+          velocity[o + 1] *= drag
+          velocity[o + 2] *= drag
+          state[i * 4 + 2] *= 1 + 0.25 * dt
         } else {
           velocity[o + 1] -= 4.5 * dt
           const drag = Math.exp(-2.2 * dt)

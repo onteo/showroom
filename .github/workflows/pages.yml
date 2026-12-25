@@ -2,7 +2,7 @@ name: Deploy Showroom
 
 on:
   push:
-    branches: [main]
+    branches: [main, araba-yikama]
   workflow_dispatch:
 
 permissions:

@@ -37,12 +37,13 @@ export function pipeline(renderer, root, overlay) {
         size: { value: size },
         planes: { value: new T.Vector2() },
         ao: { value: 1 },
+        aces: { value: 0 },
       },
       vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
       fragmentShader: `
       varying vec2 v;
       uniform vec2 size,planes;
-      uniform float ao,night,sampleWeight; uniform sampler2D glow,occlusion;
+      uniform float ao,night,sampleWeight,aces; uniform sampler2D glow,occlusion;
       uniform sampler2D frame,depthMap;
       float depth(vec2 p){
         float d=texture2D(depthMap,p).r;
@@ -66,6 +67,11 @@ export function pipeline(renderer, root, overlay) {
         vec3 linear=mix(toe,x,smoothstep(vec3(0.),vec3(.22),x));
         return mix(linear,shoulder,step(vec3(.532),x));
       }
+      // ACES filmic fit by Krzysztof Narkowicz, with the exposure of the studio curve.
+      vec3 acesFilm(vec3 x){
+        x*=.82;
+        return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);
+      }
       void main(){
         vec4 surface=texture2D(frame,v);
         vec3 c=surface.rgb;
@@ -81,16 +87,18 @@ export function pipeline(renderer, root, overlay) {
         float l=max(.0001,dot(c,vec3(.2126,.7152,.0722)));
         c*=pow(l/.18,mix(.039+.021*smoothstep(.004,.18,l),.05+.05*smoothstep(.004,.18,l),night));
         c*=1.-mix(.22,.34,night)*smoothstep(.3,.833,length((v-.5)*vec2(1.15,1.)));
-        gl_FragColor=vec4(film(max(c,0.)),sampleWeight);
+        c=max(c,0.);
+        gl_FragColor=vec4(aces>.5?acesFilm(c):film(c),sampleWeight);
       }`,
     }),
   )
-  const render = (scene, camera, ao, night, index, refraction, hall) => {
+  const render = (scene, camera, ao, night, index, refraction, hall, aces) => {
     renderer.getDrawingBufferSize(size)
     jitter(camera, size, index)
     target.setSize(size.x, size.y)
     pass.material.uniforms.planes.value.set(camera.near, camera.far)
     pass.material.uniforms.ao.value = Number(ao)
+    pass.material.uniforms.aces.value = Number(Boolean(aces))
     renderer.setRenderTarget(target)
     // Refraction needs the scene behind the windows as its input. Drawing the
     // panes here as well would tint that background twice.

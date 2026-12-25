@@ -19,21 +19,37 @@ Showroom is a real-time car viewer built with Three.js, WebGL 2 and Vite. Drag t
 
 ## Car wash mode
 
-This branch turns the showroom into a wash bay. Every car arrives dirty in every hall. Press and hold on the car to spray, and drag on the room to orbit as before.
+[Play the wash game](https://onteo.github.io/showroom/). This branch turns the showroom into a wash bay. Every car arrives dirty in every hall. Press and hold on the car to spray, and drag on the room to orbit as before.
 
-| Tool  | Key | What it does                                                           |
-| ----- | --- | ---------------------------------------------------------------------- |
-| Su    | `Q` | Knocks off loose mud and rinses foam. Sets the surface wet.            |
-| Köpük | `W` | Covers the panel in lather. Only soaped areas rinse completely.        |
-| Kurut | `E` | Blows the water off. The car is done when it is clean, rinsed and dry. |
+A wash always runs in four stages. Each stage fixes the tool in the hand and unlocks the next one when enough of the body is covered.
 
-The droplet button in the toolbar switches wash mode off and returns the plain showroom. Add `?wash=0` to a URL for the same result. Capture URLs used by the visual tests never load the wash layer.
+| Stage     | Tool  | What it does                                                     |
+| --------- | ----- | ---------------------------------------------------------------- |
+| Ön yıkama | Water | Knocks off loose mud. A thin road film stays on the paint.       |
+| Köpük     | Foam  | Covers the panels in lather. Only soaped areas rinse completely. |
+| Durulama  | Water | Carries the lather and the loosened film away.                   |
+| Kurulama  | Air   | Blows the water off. The car is done when it is clean and dry.   |
 
-Dirt, foam and water live in a voxel volume around the car ([showroom/wash/dirt.js](showroom/wash/dirt.js)), so no model needs wash-specific UVs and new vehicles work without changes. The volume also answers the pointer ray, which avoids a triangle raycast on million-triangle cars. The hand-held gun is drawn over the scene with its own lens ([showroom/wash/wash.js](showroom/wash/wash.js)). Its model is built from [tools/wash/washer-gun.pipe](tools/wash/washer-gun.pipe) with [Bob](https://github.com/Bndrwe/bob):
+`Q` steps back to an earlier stage and `E` returns to the newest one. The droplet button in the toolbar switches wash mode off and returns the plain showroom. Add `?wash=0` to a URL for the same result. Capture URLs used by the visual tests never load the wash layer.
+
+The stage selector has three looks while its design is being chosen: `?ui=a` (glass capsule, the default), `?ui=b` (card row) and `?ui=c` (thin HUD).
+
+### How it is built
+
+Dirt, foam and water live in a voxel volume around the car ([showroom/wash/dirt.js](showroom/wash/dirt.js)), so no model needs wash-specific UVs and new vehicles work without changes. The volume also answers the pointer ray, which avoids a triangle raycast on million-triangle cars. The hand-held gun is drawn over the scene with its own lens ([showroom/wash/wash.js](showroom/wash/wash.js)). Its model, including the gloved hand, is built from [tools/wash/washer-gun.pipe](tools/wash/washer-gun.pipe) with [Bob](https://github.com/Bndrwe/bob):
 
 ```sh
 bob eval --scene --out public/wash/gun.glb tools/wash/washer-gun.pipe
 ```
+
+Wash mode adds these on top of the showroom renderer:
+
+- Procedural dirt, lather and water beads that also bend the surface normal and change roughness per pixel.
+- Puddles on the floor. Water that misses the car or runs off it fills a floor map, and wet slabs turn into sharp planar mirrors.
+- Mist. Part of the jet atomises on impact and hangs in the room light for a few seconds.
+- Light scattering inside the lather with a brighter rim along the silhouette, and a soft sheen on the rubber glove.
+- A shadow-casting key light on the gun, with the hall capture as fill.
+- The ACES filmic curve in place of the studio curve. Plain showroom mode keeps the original grade.
 
 Embedded viewers opt in with `createShowroom(canvas, { vehicle, washable: true, washAssets: '/wash/' })` and read progress from `onWash`.
 

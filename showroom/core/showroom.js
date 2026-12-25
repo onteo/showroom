@@ -59,6 +59,8 @@ export function createShowroom(
     emit: true,
     coat: true,
     ao: true,
+    // The studio film curve stays the default. Wash mode can switch to ACES.
+    aces: washable,
   }
   const finishes = vehicle.finishes ?? []
   let reusable = false,
@@ -222,7 +224,16 @@ export function createShowroom(
     if (sample < sampleCount) {
       if (sample === 0 && mirrors) lighting.drawMirrors(mirrors, camera)
       lighting.beginSample(sample)
-      render(scene, camera, effects.ao, effects.night, sample++, effects.refraction, hall)
+      render(
+        scene,
+        camera,
+        effects.ao,
+        effects.night,
+        sample++,
+        effects.refraction,
+        hall,
+        effects.aces,
+      )
       dirty = false
     }
   }
@@ -296,6 +307,7 @@ export function createShowroom(
         camera,
         canvas,
         controls,
+        floor: lighting.floorUniforms,
         assets: washAssets,
         invalidate() {
           dirty = true

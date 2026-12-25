@@ -3,22 +3,23 @@
 import { createSpraySound } from './wash-sound.js'
 const $ = (s) => document.querySelector(s)
 
-function hint({ clean, soaped, foam, wet, done }) {
-  if (done) return 'Tertemiz. Araba salon ışığında parlıyor.'
-  if (soaped < 0.12 && clean < 0.45) return 'Suyla kaba kiri akıt. Arabaya basılı tutup gezdir.'
-  if (soaped < 0.9) return 'Köpükle kapla. Köpüksüz yer tam temizlenmez.'
-  if (foam > 0.03 || clean < 0.985) return 'Köpüğü ve kalan kiri suyla durula.'
-  if (wet > 0.06) return 'Son adım: havayla kurut.'
-  return ''
-}
+const hints = [
+  'Önce suyla kaba kiri akıt. Arabaya basılı tutup gezdir.',
+  'Şimdi köpükle kapla. Köpüksüz yer tam temizlenmez.',
+  'Köpüğü ve kalan kiri suyla durula.',
+  'Son adım: havayla kurut.',
+]
 
 export function setupWash(current, available) {
   const panel = $('#wash'),
     mode = $('#wash-mode'),
     done = $('#wash-done')
-  const buttons = [...document.querySelectorAll('#wash-tools button')]
-  let started
+  const buttons = [...document.querySelectorAll('#wash-steps button')]
+  let started, stage, unlocked
   const sound = createSpraySound()
+  // The selector has three looks while its design is being chosen.
+  const look = new URLSearchParams(location.search).get('ui')
+  document.body.dataset.washUi = ['a', 'b', 'c'].includes(look) ? look : 'a'
   if (!available) {
     mode.hidden = true
     return { update() {}, mounted() {} }
@@ -34,18 +35,20 @@ export function setupWash(current, available) {
     done.hidden = true
     current()?.reset()
   }
-  for (const button of buttons) button.onclick = () => current()?.setTool(button.dataset.tool)
+  for (const button of buttons)
+    button.onclick = () => current()?.setStage(Number(button.dataset.stage))
   mode.onclick = () => {
     const wash = current()
     if (wash) wash.setEnabled(!wash.enabled)
   }
   $('#wash-reset').onclick = $('#wash-again').onclick = restart
+  // Q steps back to an earlier stage and E returns towards the newest unlocked one.
   window.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
     if (event.target.closest?.('input,select,textarea')) return
-    const tool = { q: 'water', w: 'foam', e: 'dry' }[event.key.toLowerCase()]
+    const step = { q: -1, e: 1 }[event.key.toLowerCase()]
     const wash = current()
-    if (tool && wash?.enabled) wash.setTool(tool)
+    if (step && wash?.enabled) wash.setStage(Math.max(0, Math.min(unlocked, stage + step)))
   })
   return {
     // Reflect the state a cached car brings back, including work already done on it.
@@ -56,12 +59,22 @@ export function setupWash(current, available) {
     },
     update(state) {
       show(state.enabled)
-      for (const button of buttons)
-        button.setAttribute('aria-pressed', button.dataset.tool === state.tool)
-      const percent = Math.round(Math.max(0, Math.min(1, state.clean)) * 100)
+      stage = state.stage
+      unlocked = state.unlocked
+      buttons.forEach((button, i) => {
+        button.setAttribute('aria-pressed', i === state.stage)
+        button.disabled = i > state.unlocked
+        button.classList.toggle('done', state.steps[i] >= 1)
+        button.style.setProperty('--progress', Math.round(state.steps[i] * 100) + '%')
+      })
+      // The meter averages the four stages, so it moves during every one of them.
+      const total = state.steps.reduce((sum, value) => sum + value, 0) / state.steps.length
+      const percent = Math.round(total * 100)
       $('#wash-clean').textContent = percent + '%'
       $('#wash-fill').style.width = percent + '%'
-      $('#wash-hint').textContent = hint(state)
+      $('#wash-hint').textContent = state.done
+        ? 'Tertemiz. Araba salon ışığında parlıyor.'
+        : hints[state.stage]
       if (state.spraying) started ??= performance.now()
       sound(state.enabled && state.spraying && state.tool)
       if (state.celebrate && state.enabled) {

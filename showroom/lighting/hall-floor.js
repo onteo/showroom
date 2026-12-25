@@ -45,6 +45,7 @@ export function hallFloor(maps, uniforms, shadows, space, contact, cast, baked) 
       'textureMatrix',
       'strength',
       'dark',
+      'wetMap',
     ])
       s.uniforms[k] = uniforms[k]
     s.vertexShader =
@@ -68,7 +69,7 @@ export function hallFloor(maps, uniforms, shadows, space, contact, cast, baked) 
     s.fragmentShader =
       `
       varying vec3 world;varying vec4 mirrorUV;
-      uniform sampler2D tDiffuse,bodyMask;
+      uniform sampler2D tDiffuse,bodyMask,wetMap;
       uniform vec3 floorAlbedo;
       #ifdef GARAGE_FLOOR
         uniform sampler2D bakedFloor;
@@ -160,14 +161,19 @@ export function hallFloor(maps, uniforms, shadows, space, contact, cast, baked) 
         #endif
         float patina=dot(diffuseColor.rgb,vec3(.18,.75,.07));
         diffuseColor.rgb=tile*clamp(.72+patina*5.,.75,1.25);
+        // Standing water fills the pores first, so it breaks up along the surface grain.
+        float pool=texture2D(wetMap,world.xz/14.+.5).r;
+        float wet=smoothstep(.06,.5,pool*(.6+patina*2.2));
+        diffuseColor.rgb*=1.-.4*wet;
       `,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `
         #include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.045,wet);
         #ifdef GARAGE_FLOOR
-          roughnessFactor=clamp(.24+.38*patina+.2*tile.g,.2,.55);
+          roughnessFactor=mix(clamp(.24+.38*patina+.2*tile.g,.2,.55),.045,wet);
         #endif
       `,
       )
@@ -201,6 +207,8 @@ export function hallFloor(maps, uniforms, shadows, space, contact, cast, baked) 
           // Compress the brightest lamps uniformly to retain their hue.
           float peak=max(localLight.r,max(localLight.g,localLight.b));
           radiance=localLight*(strength*.84)/(1.+.28*max(0.,peak-1.));
+          // A water film reflects at full strength where the dry slab scatters part of the image.
+          radiance*=1.+.19*wet;
         #endif
       `,
       )

@@ -48,19 +48,24 @@ hose_nut = cyl(0.012, 0.022, at=(0,-0.070,-0.130)) | mat("brass", wear=0.4)
 hose = tube(spline([(0,-0.071,-0.135),(0,-0.080,-0.230),(0.030,-0.130,-0.360),(0.110,-0.260,-0.470),(0.220,-0.470,-0.520)],10), r=0.0085)
   | mat("rubber", color="#0d0e10", roughness=0.6)
 
-# Gloved right hand: palm on the right, fingers round the front, thumb over the left.
-_glove = "#1d5fc4"
-def _g(p) = p | mat("rubber", color=_glove, roughness=0.38, wear=0.3)
-def finger(zz, reach, rad) = tube(spline([(0.036,-0.034,zz+0.008),(0.039,0.002,zz+0.002),(0.027,0.026+reach,zz-0.003),(0.000,0.033+reach,zz-0.007),(-0.025,0.016+reach,zz-0.010),(-0.029,-0.008,zz-0.010)],8), r=rad) + sphere(rad, at=(-0.029,-0.008,zz-0.010)) + sphere(rad*1.2, at=(0.038,-0.004,zz+0.003))
-index = _g(tube(spline([(0.036,-0.034,-0.012),(0.040,0.008,-0.012),(0.029,0.042,-0.020),(0.006,0.052,-0.027),(-0.011,0.043,-0.031)],8), r=0.0100) + sphere(0.0100, at=(-0.011,0.043,-0.031)) + sphere(0.0125, at=(0.039,0.002,-0.011)))
-fingers = _g(finger(-0.040, 0.000, 0.0108) + finger(-0.0615, -0.005, 0.0104) + finger(-0.082, -0.011, 0.0094))
-thumb = _g(tube(spline([(0.034,-0.066,-0.040),(0.018,-0.083,-0.016),(-0.012,-0.076,-0.004),(-0.027,-0.048,-0.004),(-0.029,-0.016,-0.008)],8), r=0.0125) + sphere(0.0125, at=(-0.029,-0.016,-0.008)))
-palm = _g((sphere(0.05) | scale(0.50, 0.92, 1.08) | move(0.034,-0.040,-0.052) | rot(_tilt,0,0, origin=(0,-0.035,0))) + (sphere(0.03) | scale(0.8,1.0,1.1) | move(0.022,-0.070,-0.035)))
-wrist = _g(tube([(0.036,-0.058,-0.080),(0.052,-0.110,-0.128),(0.066,-0.160,-0.170)], r=[0.036,0.032,0.031]))
-cuff = tube([(0.060,-0.140,-0.154),(0.074,-0.188,-0.192)], r=0.0355) | mat("rubber", color="#174a9c", roughness=0.45)
-sleeve_arm = tube(spline([(0.070,-0.176,-0.182),(0.110,-0.300,-0.270),(0.170,-0.480,-0.390),(0.260,-0.740,-0.560)],6), r=0.047)
-  | mat("fabric", color="#1d2c44", roughness=0.85)
-sleeve_hem = torus(0.041, 0.006) | rot(-52,0,-20) | move(0.071,-0.178,-0.184) | mat("fabric", color="#16233a", roughness=0.9)
+# Gloved right hand. Every finger is three phalanges with knuckles, and all pieces are fused
+# into one skin with a voxel remesh so the glove has no seams between palm and fingers.
+_glove = "#1f63c8"
+_lean = 0.25
+def ph(a, b, ra, rb) = tube([a, b], r=[ra, rb]) + sphere(ra, at=a) + sphere(rb, at=b)
+# zz: height of the finger on the grip, rr: its radius, fw: how far it reaches round the front.
+def finger(zz, rr, fw) = ph((0.031,-0.050+_lean*zz,zz+0.004), (0.0295,-0.004+_lean*zz,zz), rr*1.16, rr*1.08) + ph((0.0295,-0.004+_lean*zz,zz), (0.004,0.008+fw+_lean*zz,zz-0.004), rr*1.08, rr) + ph((0.004,0.008+fw+_lean*zz,zz-0.004), (-0.0215,-0.002+fw+_lean*zz,zz-0.007), rr, rr*0.9)
+_index = ph((0.031,-0.050,-0.008), (0.0315,-0.002,-0.012), 0.0118, 0.0108) + ph((0.0315,-0.002,-0.012), (0.014,0.030,-0.022), 0.0108, 0.0098) + ph((0.014,0.030,-0.022), (-0.008,0.034,-0.030), 0.0098, 0.0088)
+_fingers = finger(-0.037, 0.0102, 0.000) + finger(-0.060, 0.0098, -0.001) + finger(-0.081, 0.0086, -0.004)
+_thumb = ph((0.012,-0.094,-0.026), (-0.012,-0.084,-0.010), 0.0165, 0.0135) + ph((-0.012,-0.084,-0.010), (-0.0275,-0.052,-0.008), 0.0135, 0.0118) + ph((-0.0275,-0.052,-0.008), (-0.0285,-0.020,-0.013), 0.0118, 0.0102)
+_back = (sphere(0.05) | scale(0.31, 0.90, 0.96) | move(0.029,-0.080,-0.050)) + (sphere(0.03) | scale(0.85,1.1,0.9) | move(0.015,-0.096,-0.030)) + (sphere(0.03) | scale(0.7,0.95,0.95) | move(0.027,-0.098,-0.080))
+_wrist = tube([(0.034,-0.108,-0.060),(0.048,-0.150,-0.090),(0.062,-0.200,-0.122),(0.080,-0.258,-0.163),(0.098,-0.312,-0.202)], r=[0.029,0.0262,0.0275,0.031,0.0345], segs=24)
+# The long cuff widens over the forearm and ends in a rolled rim, like a household glove.
+hand = _index + _fingers + _thumb + _back + _wrist | remesh(voxel_size=0.002) | subsurf(1) | smooth(60) | decimate(faces=16000)
+  | mat("rubber", color=_glove, roughness=0.4, wear=0.3, subsurface=0.35, sss_color=(0.35,0.6,1.0))
+cuff_roll = torus(0.0352, 0.004, at=(0,0,0)) | rot(-56,0,-18) | move(0.098,-0.312,-0.202) | mat("rubber", color="#1a56b4", roughness=0.45)
+sleeve_arm = tube(spline([(0.094,-0.300,-0.194),(0.130,-0.410,-0.275),(0.185,-0.570,-0.395),(0.270,-0.800,-0.560)],6), r=0.0295, segs=24)
+  | mat("fabric", color="#16223a", roughness=0.9)
 
 light("area", at=(-0.6,-0.5,0.9), look=(0,0.2,0), power=60, size=0.6)
 light("area", at=(0.7,0.2,0.5), look=(0,0.2,0), power=25, size=0.5)

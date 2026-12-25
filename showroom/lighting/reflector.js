@@ -14,6 +14,10 @@ export function floorReflector(scene, footprint) {
   uniforms.rearAxle = { value: footprint[4] ?? footprint[3] }
   uniforms.dark = { value: 0 }
   uniforms.strength = { value: 1 }
+  // A dry floor by default. Wash mode swaps in its puddle map.
+  const dry = new T.DataTexture(new Uint8Array([0]), 1, 1, T.RedFormat)
+  dry.needsUpdate = true
+  uniforms.wetMap = { value: dry }
   const mirror = floor.getRenderTarget()
   mirror.texture.generateMipmaps = true
   mirror.texture.minFilter = T.LinearMipmapLinearFilter
