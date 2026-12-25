@@ -40,6 +40,7 @@ export function createShowroom(
     washable = false,
     washAssets = '/wash/',
     onWash,
+    onAim,
     inertia = true,
     onHallError,
     onProgress,
@@ -313,6 +314,7 @@ export function createShowroom(
           dirty = true
         },
         onChange: onWash,
+        onAim,
       })
     // A selection during startup can supersede the initial request. Wait for a
     // real room before rendering, even when the stale request finishes first.

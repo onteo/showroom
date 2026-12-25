@@ -21,7 +21,7 @@ Showroom is a real-time car viewer built with Three.js, WebGL 2 and Vite. Drag t
 
 [Play the wash game](https://onteo.github.io/showroom/). This branch turns the showroom into a wash bay. Every car arrives dirty in every hall. Press and hold on the car to spray, and drag on the room to orbit as before.
 
-A wash always runs in four stages. Each stage fixes the tool in the hand and unlocks the next one when enough of the body is covered.
+A wash always runs in four stages. Each stage fixes the tool in the hand and unlocks the next one when its work is done on the body: loose dirt washed off, lather built up, lather and film rinsed away, water blown off. A quick swipe only thins the dirt, so a panel needs a steady pass. The hint line names what the current stage measures and shows it as a percentage. A ring and a dot mark where the jet lands and how wide it is there.
 
 | Stage     | Tool  | What it does                                                     |
 | --------- | ----- | ---------------------------------------------------------------- |
@@ -45,7 +45,7 @@ bob eval --scene --out public/wash/gun.glb tools/wash/washer-gun.pipe
 Wash mode adds these on top of the showroom renderer:
 
 - Procedural dirt, lather and water beads that also bend the surface normal and change roughness per pixel.
-- Puddles on the floor. Water that misses the car or runs off it fills a floor map, and wet slabs turn into sharp planar mirrors.
+- Run-off on the floor. Water that misses the car or drips off it fills a floor map, levels out and creeps away from the car. It carries the dirt it loosened, so the first puddles are brown. Wet slabs turn into sharp planar mirrors.
 - Mist. Part of the jet atomises on impact and hangs in the room light for a few seconds.
 - Light scattering inside the lather with a brighter rim along the silhouette, and a soft sheen on the rubber glove.
 - A shadow-casting key light on the gun, with the hall capture as fill.

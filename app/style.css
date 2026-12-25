@@ -781,8 +781,52 @@ nav button[aria-pressed='true'] {
 }
 
 /* Wash bay controls reuse the sheet styling of the camera bar and sit just above it. */
-.washing > canvas {
-  cursor: crosshair;
+@media (pointer: fine) {
+  .washing > canvas {
+    cursor: none;
+  }
+}
+/* The dot marks where the jet lands and the ring shows how wide it is there. */
+#wash-aim {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+#wash-aim::before,
+#wash-aim::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+#wash-aim::before {
+  width: var(--size, 40px);
+  height: var(--size, 40px);
+  border: 1.5px solid #ffffff66;
+  box-shadow: 0 0 0 1px #0000002e;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+#wash-aim::after {
+  width: 6px;
+  height: 6px;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px #00000066;
+}
+#wash-aim.on-car::before {
+  border-color: var(--accent);
+}
+#wash-aim.on-car::after {
+  background: var(--accent);
+}
+#wash-aim.active::before {
+  background: #d9fc7826;
+  border-width: 2px;
 }
 #wash {
   position: fixed;

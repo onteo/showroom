@@ -162,18 +162,21 @@ export function hallFloor(maps, uniforms, shadows, space, contact, cast, baked) 
         float patina=dot(diffuseColor.rgb,vec3(.18,.75,.07));
         diffuseColor.rgb=tile*clamp(.72+patina*5.,.75,1.25);
         // Standing water fills the pores first, so it breaks up along the surface grain.
-        float pool=texture2D(wetMap,world.xz/14.+.5).r;
-        float wet=smoothstep(.06,.5,pool*(.6+patina*2.2));
+        vec2 pool=texture2D(wetMap,world.xz/14.+.5).rg;
+        float wet=smoothstep(.06,.5,pool.r*(.6+patina*2.2));
         diffuseColor.rgb*=1.-.4*wet;
+        // Run-off carries the dirt it took off the car and leaves it in the puddles.
+        float silt=wet*smoothstep(.04,.42,pool.g*(.7+patina*1.6));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.082,.05),.82*silt);
       `,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `
         #include <roughnessmap_fragment>
-        roughnessFactor=mix(roughnessFactor,.045,wet);
+        roughnessFactor=mix(roughnessFactor,mix(.045,.2,silt),wet);
         #ifdef GARAGE_FLOOR
-          roughnessFactor=mix(clamp(.24+.38*patina+.2*tile.g,.2,.55),.045,wet);
+          roughnessFactor=mix(clamp(.24+.38*patina+.2*tile.g,.2,.55),mix(.045,.2,silt),wet);
         #endif
       `,
       )

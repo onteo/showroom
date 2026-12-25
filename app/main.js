@@ -124,6 +124,7 @@ function mount(id) {
     washable,
     washAssets: import.meta.env.BASE_URL + 'wash/',
     onWash: washUi.update,
+    onAim: washUi.aim,
     onHallError(error, current) {
       // The renderer kept the previous room. Repair this history entry so Back
       // does not immediately retry the failed download.

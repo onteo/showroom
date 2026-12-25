@@ -3,11 +3,12 @@
 import { createSpraySound } from './wash-sound.js'
 const $ = (s) => document.querySelector(s)
 
+// Say what each stage measures, so the player knows why it is not finished yet.
 const hints = [
-  'Önce suyla kaba kiri akıt. Arabaya basılı tutup gezdir.',
-  'Şimdi köpükle kapla. Köpüksüz yer tam temizlenmez.',
-  'Köpüğü ve kalan kiri suyla durula.',
-  'Son adım: havayla kurut.',
+  (p) => `Suyla kaba kiri akıt: %${p}. Bitince köpük açılır.`,
+  (p) => `Arabayı kalın köpükle kapla: %${p}. Bitince durulama açılır.`,
+  (p) => `Köpüğü ve kalan kiri durula: %${p}. Beyaz iz kalmasın.`,
+  (p) => `Havayla kurut: %${p}.`,
 ]
 
 export function setupWash(current, available) {
@@ -22,13 +23,13 @@ export function setupWash(current, available) {
   document.body.dataset.washUi = ['a', 'b', 'c'].includes(look) ? look : 'a'
   if (!available) {
     mode.hidden = true
-    return { update() {}, mounted() {} }
+    return { update() {}, mounted() {}, aim() {} }
   }
   function show(on) {
     panel.hidden = !on
     document.body.classList.toggle('washing', on)
     mode.setAttribute('aria-pressed', on)
-    if (!on) done.hidden = true
+    if (!on) done.hidden = reticle.hidden = true
   }
   function restart() {
     started = undefined
@@ -50,7 +51,17 @@ export function setupWash(current, available) {
     const wash = current()
     if (step && wash?.enabled) wash.setStage(Math.max(0, Math.min(unlocked, stage + step)))
   })
+  const reticle = $('#wash-aim')
   return {
+    // Draw the spot the jet will hit. The ring is as wide as the jet is at that distance.
+    aim(target) {
+      reticle.hidden = !target
+      if (!target) return
+      reticle.style.transform = `translate(${target.x}px, ${target.y}px)`
+      reticle.style.setProperty('--size', Math.max(14, target.radius * 2) + 'px')
+      reticle.classList.toggle('on-car', target.onCar)
+      reticle.classList.toggle('active', target.active)
+    },
     // Reflect the state a cached car brings back, including work already done on it.
     mounted() {
       started = undefined
@@ -74,7 +85,7 @@ export function setupWash(current, available) {
       $('#wash-fill').style.width = percent + '%'
       $('#wash-hint').textContent = state.done
         ? 'Tertemiz. Araba salon ışığında parlıyor.'
-        : hints[state.stage]
+        : hints[state.stage](Math.floor(state.steps[state.stage] * 100))
       if (state.spraying) started ??= performance.now()
       sound(state.enabled && state.spraying && state.tool)
       if (state.celebrate && state.enabled) {

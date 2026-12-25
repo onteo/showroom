@@ -17,20 +17,24 @@ export function createSpray() {
     state = new Float32Array(LIMIT * 4),
     // Distance left before the particle reaches the target. Negative once it is mist.
     reach = new Float32Array(LIMIT),
-    splash = new Float32Array(LIMIT)
+    splash = new Float32Array(LIMIT),
+    tint = new Float32Array(LIMIT)
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', new T.BufferAttribute(position, 3).setUsage(T.DynamicDrawUsage))
   geometry.setAttribute('state', new T.BufferAttribute(state, 4).setUsage(T.DynamicDrawUsage))
+  geometry.setAttribute('tint', new T.BufferAttribute(tint, 1).setUsage(T.DynamicDrawUsage))
   const material = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     uniforms: { scale: { value: 1 }, light: { value: new T.Color(1, 1, 1) } },
     vertexShader: `
       attribute vec4 state;
+      attribute float tint;
       uniform float scale;
-      varying float fade;
+      varying float fade,mud;
       void main(){
         vec4 mv=modelViewMatrix*vec4(position,1.);
+        mud=tint;
         gl_Position=projectionMatrix*mv;
         float life=clamp(state.x/max(state.y,.0001),0.,1.);
         fade=state.w*smoothstep(0.,.25,life)*smoothstep(1.,.8,life);
@@ -38,14 +42,14 @@ export function createSpray() {
       }`,
     fragmentShader: `
       uniform vec3 light;
-      varying float fade;
+      varying float fade,mud;
       void main(){
         vec2 p=gl_PointCoord-.5;
         float d=dot(p,p)*4.;
         if(d>1.)discard;
         // A soft core with a brighter rim reads as a droplet catching the room light.
         float body=(1.-d)*(1.-d);
-        gl_FragColor=vec4(light*(.75+.5*d),fade*body);
+        gl_FragColor=vec4(light*mix(vec3(.75+.5*d),vec3(.3,.21,.13),mud),fade*body);
       }`,
   })
   const points = new T.Points(geometry, material)
@@ -91,9 +95,26 @@ export function createSpray() {
     reach[i] = distance
     // Remember how lively the impact should be. Zero means the particle just ends.
     splash[i] = k.splash
+    tint[i] = 0
   }
   return {
     points,
+    // Water running off the body: a drop that falls from where the jet landed.
+    drip(from, muddy) {
+      const i = cursor
+      cursor = (cursor + 1) % LIMIT
+      position[i * 3] = from.x + (Math.random() - 0.5) * 0.16
+      position[i * 3 + 1] = from.y - Math.random() * 0.05
+      position[i * 3 + 2] = from.z + (Math.random() - 0.5) * 0.16
+      velocity[i * 3] = (Math.random() - 0.5) * 0.5
+      velocity[i * 3 + 1] = -0.4 * Math.random()
+      velocity[i * 3 + 2] = (Math.random() - 0.5) * 0.5
+      state[i * 4] = state[i * 4 + 1] = 1.4
+      state[i * 4 + 2] = 0.02 + 0.018 * Math.random()
+      state[i * 4 + 3] = 0.7
+      tint[i] = muddy
+      reach[i] = -3
+    },
     get active() {
       return alive > 0
     },
@@ -141,6 +162,12 @@ export function createSpray() {
             state[i * 4 + 3] *= 0.13
             reach[i] = -1
           }
+        } else if (reach[i] < -2.5) {
+          velocity[o + 1] -= 9.8 * dt
+          if (position[o + 1] < 0.02) {
+            state[i * 4] = 0
+            continue
+          }
         } else if (reach[i] < -1.5) {
           // Haze drifts and slows. It does not fall.
           const drag = Math.exp(-1.2 * dt)
@@ -163,6 +190,7 @@ export function createSpray() {
       }
       geometry.attributes.position.needsUpdate = true
       geometry.attributes.state.needsUpdate = true
+      geometry.attributes.tint.needsUpdate = true
     },
     dispose() {
       geometry.dispose()

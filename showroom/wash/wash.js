@@ -22,10 +22,10 @@ export const stages = [
   { id: 'rinse', tool: 'water' },
   { id: 'dry', tool: 'dry' },
 ]
-// The share of the shell a player can be expected to cover before a stage counts as done.
-const COVERED = 0.86
+// How thick the lather must lie, averaged over the body, before the foam stage counts as done.
+const LATHER = 0.72
 // Brush radius in metres and strength per second.
-const reachOf = { water: [0.2, 1.6], foam: [0.2, 1.1], dry: [0.22, 1.2] }
+const reachOf = { water: [0.15, 1], foam: [0.17, 1], dry: [0.19, 1] }
 // Where the grip rests in front of the gun camera, and the nozzle in the model's own frame.
 const REST = new T.Vector3(0.27, -0.165, -0.62)
 const NOZZLE = new T.Vector3(0, 0.026, -0.765)
@@ -74,6 +74,7 @@ export function createWash({
   assets,
   invalidate,
   onChange,
+  onAim,
 }) {
   const grid = (root.userData.washGrid ??= createGrid(root))
   const volume = createVolume(grid)
@@ -137,6 +138,10 @@ export function createWash({
     nozzle = new T.Vector3(),
     ground = new T.Plane(new T.Vector3(0, 1, 0), 0)
   let onCar = false,
+    // How dirty the current run-off is, and drips owed to the next frame.
+    murk = 0,
+    drops = 0,
+    seen = false,
     recoil = 0,
     shown = 0,
     lastReport = 0
@@ -148,14 +153,35 @@ export function createWash({
       hit.copy(ray.ray.direction).multiplyScalar(12).add(ray.ray.origin)
     return onCar
   }
+  // Tell the page where the jet will land and how wide it is there, in CSS pixels.
+  function reportAim(active) {
+    if (!onAim) return
+    if (!enabled || !seen) return onAim(null)
+    if (!active) aimAt()
+    const [radius] = reachOf[tool]
+    const spread = T.MathUtils.clamp(0.75 + nozzle.distanceTo(hit) * 0.13, 0.8, 1.7)
+    const depth = Math.max(0.3, camera.position.distanceTo(hit))
+    const height = canvas.clientHeight
+    const scale = height / (2 * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))
+    onAim({
+      x: ((pointer.x + 1) / 2) * canvas.clientWidth,
+      y: ((1 - pointer.y) / 2) * height,
+      radius: (radius * spread * scale) / depth,
+      onCar,
+      active,
+    })
+  }
   function locate(event) {
+    // A finger only aims while it is down. A mouse aims all the time.
+    seen = event.pointerType === 'mouse' || event.type !== 'pointerup'
     const rect = canvas.getBoundingClientRect()
     pointer.set(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
       1 - ((event.clientY - rect.top) / rect.height) * 2,
     )
   }
-  function release() {
+  function release(event) {
+    if (event?.pointerType && event.pointerType !== 'mouse') seen = false
     if (!spraying) return
     spraying = false
     controls.enabled = true
@@ -193,18 +219,24 @@ export function createWash({
     lastReport = now
     const p = progress(grid)
     // How far each stage has come, in washing order.
+    // Each stage measures work actually done on the body, never a mere touch:
+    // loose dirt washed off, lather built up, lather and film rinsed away, water blown off.
+    const mark = (grid.marks ??= { foam: p.foam, clean: p.clean, wet: p.wet })
+    const left = (now, start, goal) => (start > goal ? Math.max(0, now - goal) / (start - goal) : 0)
     const steps = [
-      Math.min(1, p.rinsed / COVERED),
-      Math.min(1, p.soaped / COVERED),
+      p.loose / 0.9,
+      p.foam / LATHER,
       // Even a little leftover lather shows as white streaks, so the rinse has to be thorough.
-      Math.min(p.clean / 0.985, 1 - Math.max(0, p.foam - 0.006) / 0.3),
-      1 - Math.max(0, p.wet - 0.06) / 0.94,
+      1 - Math.max(left(p.foam, mark.foam, 0.006), left(-p.clean, -mark.clean, -0.985)),
+      1 - left(p.wet, mark.wet, 0.06),
     ].map((value) => Math.max(0, Math.min(1, value)))
     // Stages only move forward, so a finished one stays ticked when later work disturbs it.
     let advanced = false
-    while (grid.stage < stages.length && steps[grid.stage] >= 1) {
+    if (grid.stage < stages.length && steps[grid.stage] >= 1) {
       grid.stage++
       advanced = true
+      // The next stage measures its progress from where this one left the car.
+      grid.marks = { foam: p.foam, clean: p.clean, wet: p.wet }
     }
     if (advanced && grid.stage < stages.length) {
       current = grid.stage
@@ -336,20 +368,33 @@ export function createWash({
         if (onCar) {
           const touched = brush(grid, hit, radius * spread, tool, (strength * dt) / spread)
           if (touched) volume.upload(renderer, touched)
-          // Whatever lands on the body runs down and collects underneath.
-          puddles.splash(hit.x, hit.z, 0.5, (tool === 'dry' ? -0.5 : 0.3) * dt)
+          if (tool === 'dry') puddles.splash(hit.x, hit.z, 0.5, -0.5 * dt)
+          else {
+            // Whatever lands on the body runs down, drips off and collects underneath, and it
+            // takes the dirt it loosened with it.
+            const muddy = Math.min(1, (touched?.removed ?? 0) / (9000 * dt + 1))
+            murk = Math.max(muddy, murk * Math.exp(-dt * 2.5))
+            drops += dt * (tool === 'water' ? 70 : 22)
+            while (drops >= 1) {
+              drops--
+              spray.drip(hit, tool === 'water' ? murk : 0)
+            }
+            puddles.splash(hit.x, hit.z, 0.42, 1.5 * dt, tool === 'water' ? murk : 0)
+          }
         } else if (hit.y < 0.05) {
           puddles.splash(
             hit.x,
             hit.z,
             tool === 'dry' ? 0.5 : 0.32,
-            (tool === 'dry' ? -1.6 : 1.3) * dt,
+            (tool === 'dry' ? -1.6 : 2.2) * dt,
           )
         }
         report(false)
         moving = true
       }
       spray.update(dt, nozzle, hit, kind)
+      if (puddles.flow(dt)) moving = true
+      reportAim(spraying)
       return moving || spray.active
     },
     // Draw into the bound scene target after the car and the room.

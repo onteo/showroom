@@ -174,7 +174,8 @@ export function createGrid(root) {
 // Road film everywhere, heavier mud low on the body and in random patches.
 export function soil(grid) {
   const { nx, ny, nz, h, region, shell, data, size } = grid
-  let dirt = 0
+  let dirt = 0,
+    film = 0
   for (let k = 0; k < nz; k++)
     for (let j = 0; j < ny; j++)
       for (let i = 0; i < nx; i++) {
@@ -188,12 +189,16 @@ export function soil(grid) {
         const fine = valueNoise(i * h * 11, j * h * 11, k * h * 11)
         const level = 0.34 + 0.42 * low + 0.5 * (patch - 0.5) + 0.16 * (fine - 0.5)
         data[o] = Math.round(255 * T.MathUtils.clamp(level, 0.22, 1))
-        if (shell[c]) dirt += data[o]
+        if (shell[c]) {
+          dirt += data[o]
+          film += Math.min(data[o], FILM)
+        }
       }
   grid.initial = dirt
+  grid.film = film
   grid.sums = [dirt, 0, 0, 0]
   grid.soaped = 0
-  grid.rinsed = 0
+  grid.marks = undefined
   grid.stage = 0
   grid.floor?.fill(0)
 }
@@ -270,6 +275,8 @@ export function brush(grid, point, radius, tool, amount) {
   const z0 = Math.max(0, Math.floor(cz - r)),
     z1 = Math.min(nz - 1, Math.ceil(cz + r))
   if (x0 > x1 || y0 > y1 || z0 > z1) return
+  // Dirt taken off in this call, so the caller can colour the run-off.
+  let removed = 0
   for (let k = z0; k <= z1; k++)
     for (let j = y0; j <= y1; j++)
       for (let i = x0; i <= x1; i++) {
@@ -286,44 +293,41 @@ export function brush(grid, point, radius, tool, amount) {
           data[o + channel] = value
         }
         if (tool === 'water') {
-          const soaped = data[o + SOAPED] > 200
+          const soaped = data[o + SOAPED] > 0
           // Rinsing carries away the loosened dirt together with the foam.
           const floor = soaped ? 0 : Math.min(data[o + DIRT], FILM)
-          set(DIRT, Math.max(floor, data[o + DIRT] - strength * (soaped ? 9 : 5)))
-          set(FOAM, data[o + FOAM] - strength * 8)
+          const before = data[o + DIRT]
+          // A steady pass clears a panel. A quick swipe only thins the dirt.
+          set(DIRT, Math.max(floor, before - strength * (soaped ? 4.6 : 3.4)))
+          removed += before - data[o + DIRT]
+          set(FOAM, data[o + FOAM] - strength * 5.5)
           set(WET, 255)
-          if (!data[o + SOAPED]) {
-            // Half value: rinsed once, not yet soaped.
-            if (counted) grid.rinsed++
-            data[o + SOAPED] = 128
-          }
         } else if (tool === 'foam') {
-          set(FOAM, data[o + FOAM] + strength * 7)
+          set(FOAM, data[o + FOAM] + strength * 4.6)
           set(WET, 255)
-          if (data[o + SOAPED] < 200) {
-            if (counted) {
-              grid.soaped++
-              if (!data[o + SOAPED]) grid.rinsed++
-            }
+          // A light mist of foam loosens nothing. The film lifts only under real lather.
+          if (data[o + FOAM] >= 70 && !data[o + SOAPED]) {
+            if (counted) grid.soaped++
             data[o + SOAPED] = 255
           }
         } else if (tool === 'dry') {
           // Air moves foam poorly. Rinse first.
-          set(WET, data[o + WET] - strength * 6)
+          set(WET, data[o + WET] - strength * 5)
         }
       }
-  return { x0, y0, z0, x1, y1, z1 }
+  return { x0, y0, z0, x1, y1, z1, removed }
 }
 
 export function progress(grid) {
-  const { sums, initial, cells, soaped, rinsed } = grid
+  const { sums, initial, film, cells, soaped } = grid
   const full = 255 * Math.max(1, cells)
   return {
     // The orbit camera cannot see sills and recesses near the floor, so a few percent of the
     // shell stays out of reach. Scale the meter so a visibly spotless car reads as finished.
     clean: Math.min(1, (1 - sums[DIRT] / Math.max(1, initial)) / REACHABLE),
     soaped: soaped / Math.max(1, cells),
-    rinsed: rinsed / Math.max(1, cells),
+    // Share of the loose dirt, the part water can move without foam, that has gone.
+    loose: (initial - sums[DIRT]) / Math.max(1, initial - film) / REACHABLE,
     foam: sums[FOAM] / full,
     wet: sums[WET] / full,
   }
@@ -504,35 +508,98 @@ export function createVolume(grid) {
 export const FLOOR_SPAN = 14
 const FLOOR_SIZE = 256
 export function createPuddles(grid) {
-  const data = (grid.floor ??= new Uint8Array(FLOOR_SIZE * FLOOR_SIZE))
-  const texture = new T.DataTexture(data, FLOOR_SIZE, FLOOR_SIZE, T.RedFormat)
+  // Two values per cell, 0 to 255: depth of water, and how much mud is in it. They are kept as
+  // floats because a single frame adds far less than one byte.
+  const n = FLOOR_SIZE,
+    row = n * 2
+  if (grid.floor?.length !== n * n * 2) grid.floor = new Float32Array(n * n * 2)
+  const pool = grid.floor
+  const next = new Float32Array(pool.length)
+  const bytes = new Uint8Array(pool.length)
+  const texture = new T.DataTexture(bytes, n, n, T.RGFormat)
   texture.minFilter = texture.magFilter = T.LinearFilter
   texture.unpackAlignment = 1
-  texture.needsUpdate = true
+  function publish() {
+    for (let i = 0; i < pool.length; i++) bytes[i] = pool[i]
+    texture.needsUpdate = true
+  }
+  publish()
+  // Seconds of flow left after the last splash, and time owed to the fixed simulation step.
+  let lively = 0,
+    owed = 0
   return {
     texture,
-    // amount is signed. The dryer passes a negative value.
-    splash(x, z, radius, amount) {
-      const scale = FLOOR_SIZE / FLOOR_SPAN
-      const cx = (x / FLOOR_SPAN + 0.5) * FLOOR_SIZE,
-        cy = (z / FLOOR_SPAN + 0.5) * FLOOR_SIZE,
+    // amount is signed. The dryer passes a negative value. mud is 0 to 1.
+    splash(x, z, radius, amount, mud = 0) {
+      const scale = n / FLOOR_SPAN
+      const cx = (x / FLOOR_SPAN + 0.5) * n,
+        cy = (z / FLOOR_SPAN + 0.5) * n,
         r = radius * scale
-      const x0 = Math.max(0, Math.floor(cx - r)),
-        x1 = Math.min(FLOOR_SIZE - 1, Math.ceil(cx + r))
-      const y0 = Math.max(0, Math.floor(cy - r)),
-        y1 = Math.min(FLOOR_SIZE - 1, Math.ceil(cy + r))
+      const x0 = Math.max(1, Math.floor(cx - r)),
+        x1 = Math.min(n - 2, Math.ceil(cx + r))
+      const y0 = Math.max(1, Math.floor(cy - r)),
+        y1 = Math.min(n - 2, Math.ceil(cy + r))
       for (let j = y0; j <= y1; j++)
         for (let i = x0; i <= x1; i++) {
           const q = ((i + 0.5 - cx) ** 2 + (j + 0.5 - cy) ** 2) / (r * r)
           if (q >= 1) continue
-          const c = i + FLOOR_SIZE * j
-          data[c] = Math.max(0, Math.min(255, data[c] + amount * (1 - q) * 255))
+          const c = (i + n * j) * 2
+          const gain = amount * (1 - q) * 255
+          pool[c] = Math.max(0, Math.min(255, pool[c] + gain))
+          // Dirty run-off stains the puddle. Mud can never exceed the water that carries it.
+          if (gain > 0) pool[c + 1] += mud * gain
+          pool[c + 1] = Math.max(0, Math.min(pool[c], pool[c + 1]))
         }
-      texture.needsUpdate = true
+      lively = 5
     },
-    refresh() {
-      texture.needsUpdate = true
+    // Let pooled water level out and creep away from the car. Returns true while it moves.
+    flow(dt) {
+      if (lively <= 0) return false
+      lively -= dt
+      owed += dt
+      if (owed < 0.04) return true
+      owed = 0
+      next.set(pool)
+      const half = n / 2
+      for (let j = 1; j < n - 1; j++)
+        for (let i = 1; i < n - 1; i++) {
+          const c = (i + n * j) * 2
+          const depth = pool[c]
+          if (depth < 1) continue
+          // Shallow water clings to the slab. Only what stands above the film can move.
+          const loose = Math.max(0, depth - 26) * 0.2
+          if (loose <= 0) continue
+          const muddy = pool[c + 1] / depth
+          // Most of it levels into the four neighbours. The rest runs outwards, as it would
+          // on a floor that falls away from the wash bay.
+          const dx = i + 0.5 - half,
+            dz = j + 0.5 - half
+          const length = Math.hypot(dx, dz) || 1
+          const out = 0.45
+          const share = [
+            0.25 * (1 - out) + out * Math.max(0, dx / length) * 0.7,
+            0.25 * (1 - out) + out * Math.max(0, -dx / length) * 0.7,
+            0.25 * (1 - out) + out * Math.max(0, dz / length) * 0.7,
+            0.25 * (1 - out) + out * Math.max(0, -dz / length) * 0.7,
+          ]
+          const target = [c + 2, c - 2, c + row, c - row]
+          let moved = 0
+          for (let k = 0; k < 4; k++) {
+            // Water only runs downhill, towards a shallower cell.
+            const amount = Math.min(loose * share[k], Math.max(0, (depth - pool[target[k]]) * 0.5))
+            if (amount <= 0) continue
+            next[target[k]] += amount
+            next[target[k] + 1] += amount * muddy
+            moved += amount
+          }
+          next[c] -= moved
+          next[c + 1] -= moved * muddy
+        }
+      for (let i = 0; i < pool.length; i++) pool[i] = Math.min(255, Math.max(0, next[i]))
+      publish()
+      return true
     },
+    refresh: publish,
     dispose() {
       texture.dispose()
     },
