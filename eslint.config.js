@@ -5,7 +5,7 @@ import globals from 'globals'
 import prettier from 'eslint-config-prettier'
 import { defineConfig, globalIgnores } from 'eslint/config'
 export default defineConfig([
-  globalIgnores(['.venv/**', 'dist/**', 'public/**', 'screenshots/**']),
+  globalIgnores(['.venv/**', 'dist/**', 'public/**', 'screenshots/**', 'ios/**', 'android/**']),
   js.configs.recommended,
   {
     files: ['app/**/*.js', 'showroom/**/*.js', 'vehicles/**/*.js'],

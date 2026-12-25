@@ -4,3 +4,5 @@ screenshots/
 package-lock.json
 .venv/
 .ruff_cache/
+ios/
+android/
