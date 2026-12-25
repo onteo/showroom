@@ -337,9 +337,10 @@ export function createWash({
   function poseGun(dt) {
     washer.visible = tool !== 'foam'
     foamer.visible = tool === 'foam'
-    // Narrow screens leave less room beside the car, so tuck the hand closer to the corner.
+    // Hold the grip against the right edge of the picture, whatever its shape, so the hand
+    // reaches in from outside and the forearm stays out of frame.
     base.copy(REST)
-    base.x *= Math.min(1, 0.55 + 0.45 * gunCamera.aspect)
+    base.x = Math.tan(T.MathUtils.degToRad(gunCamera.fov / 2)) * gunCamera.aspect * -REST.z - 0.075
     // Find the target as the gun camera sees it. The two lenses differ only in how wide they
     // are, so a straight jet in the room stays straight here, and a barrel that points at this
     // spot lies exactly along the jet.
