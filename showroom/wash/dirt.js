@@ -1,6 +1,7 @@
 // Store dirt, foam and water in a voxel volume around the car. The volume is independent of the
 // mesh layout, so every vehicle shares one shader patch and no asset needs wash-specific UVs.
 import * as T from 'three'
+import { tuning } from './tuning.js'
 
 const DIRT = 0,
   FOAM = 1,
@@ -518,7 +519,7 @@ function drainage(grid) {
 // Lather runs almost like water. Weight still drives it, so a heavy clump outruns the coat
 // under it, and only a thin film (under 30) clings where it is.
 const slide = (foam, pace) =>
-  foam < 30 ? 0 : Math.round(pace * (foam * 0.06 + (foam / 255) ** 2 * 50))
+  foam < 30 ? 0 : Math.round(pace * tuning.lather * (foam * 0.06 + (foam / 255) ** 2 * 50))
 
 /**
  * Let the lather creep down one step. Returns the changed voxel box and the places where foam

@@ -1,15 +1,17 @@
 // Simulate the jet on the CPU. A few hundred points are enough for a continuous stream, and
 // each one turns into mist where the jet meets the car or the floor.
 import * as T from 'three'
+import { tuning } from './tuning.js'
 
 const LIMIT = 2200
 // How fast each stream travels, in m/s. Slow enough that a swing of the gun shows as a bend.
-export const speeds = { water: 12, foam: 7.5, dry: 22 }
+export const speedOf = (kind) =>
+  kind === 'water' ? tuning.waterSpeed : kind === 'foam' ? tuning.foamSpeed : 22
 const kinds = {
-  // Speed in m/s, cone half-angle in radians, point size in metres, opacity, emission per second.
-  water: { speed: speeds.water, cone: 0.024, size: 0.017, alpha: 0.4, rate: 380, splash: 1 },
-  foam: { speed: speeds.foam, cone: 0.075, size: 0.017, alpha: 0.85, rate: 620, splash: 0.5 },
-  dry: { speed: speeds.dry, cone: 0.06, size: 0.07, alpha: 0.05, rate: 260, splash: 0 },
+  // Cone half-angle in radians, point size in metres, opacity, emission per second.
+  water: { cone: 0.024, size: 0.017, alpha: 0.4, rate: 380, splash: 1 },
+  foam: { cone: 0.075, size: 0.017, alpha: 0.85, rate: 620, splash: 0.5 },
+  dry: { cone: 0.06, size: 0.07, alpha: 0.05, rate: 260, splash: 0 },
 }
 
 export function createSpray() {
@@ -93,7 +95,7 @@ export function createSpray() {
       .addScaledVector(side, Math.cos(angle) * spread)
       .addScaledVector(up, Math.sin(angle) * spread)
       .normalize()
-    const speed = k.speed * (0.9 + 0.2 * Math.random())
+    const speed = speedOf(kind) * (0.9 + 0.2 * Math.random())
     // Start a random fraction of a frame along the jet so the stream has no visible pulses.
     const lead = Math.random() * 0.05
     position[i * 3] = origin.x + dir.x * lead

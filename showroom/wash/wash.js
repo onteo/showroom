@@ -15,7 +15,8 @@ import {
   sag,
   facing,
 } from './dirt.js'
-import { createSpray, speeds } from './spray.js'
+import { createSpray, speedOf } from './spray.js'
+import { tuning } from './tuning.js'
 
 export const tools = ['water', 'foam', 'dry']
 // A wash always runs in this order. Each stage fixes its tool and unlocks the next one.
@@ -439,7 +440,7 @@ export function createWash({
   function reportAim(active) {
     if (!onAim) return
     if (!enabled || !seen) return onAim(null)
-    const [radius] = reachOf[tool]
+    const radius = reachOf[tool][0] * tuning.brush
     const spread = T.MathUtils.clamp(0.75 + nozzle.distanceTo(hit) * 0.13, 0.8, 1.7)
     const depth = Math.max(0.3, camera.position.distanceTo(hit))
     const height = canvas.clientHeight
@@ -667,9 +668,9 @@ export function createWash({
       // the jet lands where the picture shows it.
       const ease = 1 - Math.exp(-dt * 3.2)
       const before = lean.z
-      lean.x += ((seen ? -pointer.x * 0.085 : 0) - lean.x) * ease
-      lean.y += ((seen ? -pointer.y * 0.03 : 0) - lean.y) * ease
-      lean.z += ((seen ? -pointer.x * 0.008 : 0) - lean.z) * ease
+      lean.x += ((seen ? -pointer.x * 0.085 * tuning.sway : 0) - lean.x) * ease
+      lean.y += ((seen ? -pointer.y * 0.03 * tuning.sway : 0) - lean.y) * ease
+      lean.z += ((seen ? -pointer.x * 0.008 * tuning.sway : 0) - lean.z) * ease
       leanIn()
       if (enabled) aimAt()
       let moving = poseGun(dt)
@@ -681,21 +682,26 @@ export function createWash({
       clock += dt
       const range = aimDir.copy(hit).sub(nozzle).length()
       aimDir.divideScalar(range || 1)
-      const speed = speeds[tool]
+      const speed = speedOf(tool)
       // The further the water has to fly, the longer the far end takes to catch up.
-      const delay = 0.08 + (0.5 * Math.min(range, 9)) / speed
-      if (spraying) lagDir.lerp(aimDir, 1 - Math.exp(-dt / delay)).normalize()
-      else lagDir.copy(aimDir)
+      const delay = 0.03 + (tuning.lag * Math.min(range, 9)) / speed
+      if (spraying) {
+        lagDir.lerp(aimDir, 1 - Math.exp(-dt / delay)).normalize()
+        // However fast the gun turns, the far end stays within a set angle of the barrel.
+        const behind = lagDir.angleTo(aimDir),
+          most = T.MathUtils.degToRad(tuning.swing)
+        if (behind > most) lagDir.lerp(aimDir, 1 - most / behind).normalize()
+      } else lagDir.copy(aimDir)
       // Follow the delayed heading from the nozzle to whatever it meets first.
       let landOn = trace(grid, nozzle, lagDir, land)
       if (!landOn) {
         const floorAt = lagDir.y < -0.001 ? -nozzle.y / lagDir.y : Infinity
-        land.copy(nozzle).addScaledVector(lagDir, Math.min(floorAt, 8))
-        // Past eight metres the stream has spent itself and comes down.
-        if (floorAt > 8) land.y = 0
+        land.copy(nozzle).addScaledVector(lagDir, Math.min(floorAt, tuning.range))
+        // Past its range the stream has spent itself and comes down.
+        if (floorAt > tuning.range) land.y = 0
       }
       const reach = nozzle.distanceTo(land)
-      bend.copy(nozzle).addScaledVector(aimDir, reach * 0.5)
+      bend.copy(nozzle).addScaledVector(aimDir, reach * tuning.bend)
       const path = beam.material.uniforms.path.value
       let span = 0
       for (let q = 0; q < path.length; q++) {
@@ -721,7 +727,13 @@ export function createWash({
         const distance = nozzle.distanceTo(land)
         const spread = T.MathUtils.clamp(0.75 + distance * 0.13, 0.8, 1.7)
         if (landOn && arrived) {
-          const touched = brush(grid, land, radius * spread, tool, (strength * dt) / spread)
+          const touched = brush(
+            grid,
+            land,
+            radius * spread * tuning.brush,
+            tool,
+            ((tool === 'water' ? tuning.dirt : 1) * strength * dt) / spread,
+          )
           if (touched) volume.upload(renderer, touched)
           if (current === grid.stage) worked = true
           if (tool === 'dry') puddles.splash(land.x, land.z, 0.5, -0.5 * dt)
@@ -791,7 +803,7 @@ export function createWash({
       beam.visible = spraying && tool !== 'dry'
       burst.visible = beam.visible && arrived
       if (beam.visible) {
-        const [radius] = reachOf[tool]
+        const radius = reachOf[tool][0] * tuning.brush
         const wide = radius * T.MathUtils.clamp(0.75 + nozzle.distanceTo(land) * 0.13, 0.8, 1.7)
         const look = beam.material.uniforms
         look.grow.value = grown
@@ -811,7 +823,7 @@ export function createWash({
         burst.quaternion.copy(camera.quaternion)
         burst.scale.setScalar(wide * (tool === 'foam' ? 1.5 : 1.9))
         burst.material.uniforms.time.value = look.time.value
-        burst.material.uniforms.power.value = tool === 'foam' ? 0.5 : 0.42
+        burst.material.uniforms.power.value = (tool === 'foam' ? 0.5 : 0.42) * tuning.crown
       }
       if (puddles.flow(dt)) moving = true
       // Drops keep falling into the puddles for a moment after the water stops.

@@ -1,6 +1,7 @@
 // Bind the wash controls once. Each mounted viewer supplies a fresh wash controller, so every
 // handler asks for the current one instead of keeping a reference.
 import { createSpraySound } from './wash-sound.js'
+import { tuning, defaults } from '../showroom/wash/tuning.js'
 const $ = (s) => document.querySelector(s)
 
 // Say what each stage measures, so the player knows why it is not finished yet.
@@ -11,6 +12,88 @@ const hints = [
   (p) => `Havayla kurut: %${p}.`,
 ]
 const onward = ['Köpüğe geç', 'Durulamaya geç', 'Kurulamaya geç', 'Bitir']
+
+// Dials for the feel of the wash: key, label, step, least, most.
+const dials = [
+  ['lag', 'Su gecikmesi', 0.05, 0, 1.5],
+  ['swing', 'En çok sapma (derece)', 5, 0, 90],
+  ['range', 'Boşa sıkınca menzil (m)', 1, 2, 20],
+  ['bend', 'Kavis', 0.1, 0, 1],
+  ['waterSpeed', 'Su hızı (m/sn)', 1, 4, 40],
+  ['foamSpeed', 'Köpük hızı (m/sn)', 0.5, 2, 30],
+  ['lather', 'Köpük akışkanlığı', 0.25, 0, 6],
+  ['dirt', 'Kir sökme gücü', 0.25, 0.25, 6],
+  ['brush', 'Fırça genişliği', 0.1, 0.4, 3],
+  ['sway', 'Kamera salınımı', 0.25, 0, 4],
+  ['crown', 'Sıçrama görünürlüğü', 0.25, 0, 4],
+]
+// Build the panel of dials. Changes take effect at once and are kept for the next visit.
+function setupDials() {
+  try {
+    Object.assign(tuning, JSON.parse(localStorage.getItem('wash-tuning') ?? '{}'))
+  } catch {
+    // A broken saved value just means starting from the defaults.
+  }
+  const panel = document.createElement('aside')
+  panel.id = 'wash-tune'
+  panel.hidden = true
+  panel.dataset.open = String(innerWidth > 820)
+  const head = document.createElement('button')
+  head.className = 'tune-head'
+  head.textContent = 'Ayarlar'
+  head.onclick = () => (panel.dataset.open = String(panel.dataset.open !== 'true'))
+  const body = document.createElement('div')
+  body.className = 'tune-body'
+  const shown = []
+  const show = (value) => String(Math.round(value * 100) / 100).replace('.', ',')
+  const save = () => {
+    localStorage.setItem('wash-tuning', JSON.stringify(tuning))
+    for (const [key, out] of shown) out.textContent = show(tuning[key])
+  }
+  for (const [key, label, step, least, most] of dials) {
+    const row = document.createElement('div')
+    const name = document.createElement('span')
+    name.textContent = label
+    const out = document.createElement('output')
+    shown.push([key, out])
+    const nudge = (sign, text) => {
+      const button = document.createElement('button')
+      button.textContent = text
+      button.setAttribute('aria-label', label + (sign < 0 ? ' azalt' : ' artır'))
+      button.onclick = () => {
+        tuning[key] = Math.min(
+          most,
+          Math.max(least, Math.round((tuning[key] + sign * step) * 100) / 100),
+        )
+        save()
+      }
+      return button
+    }
+    row.append(name, nudge(-1, '−'), out, nudge(1, '+'))
+    body.append(row)
+  }
+  const foot = document.createElement('div')
+  foot.className = 'tune-foot'
+  const copy = document.createElement('button')
+  copy.textContent = 'Değerleri kopyala'
+  copy.onclick = async () => {
+    await navigator.clipboard?.writeText(JSON.stringify(tuning))
+    copy.textContent = 'Kopyalandı'
+    setTimeout(() => (copy.textContent = 'Değerleri kopyala'), 1500)
+  }
+  const reset = document.createElement('button')
+  reset.textContent = 'Sıfırla'
+  reset.onclick = () => {
+    Object.assign(tuning, defaults)
+    save()
+  }
+  foot.append(copy, reset)
+  body.append(foot)
+  panel.append(head, body)
+  document.body.append(panel)
+  save()
+  return panel
+}
 
 const spotless = (state) => state.clean >= 0.97 && state.foam < 0.02
 
@@ -28,8 +111,9 @@ export function setupWash(current, available) {
     mode.hidden = true
     return { update() {}, mounted() {}, aim() {} }
   }
+  const tune = setupDials()
   function show(on) {
-    panel.hidden = !on
+    panel.hidden = tune.hidden = !on
     document.body.classList.toggle('washing', on)
     mode.setAttribute('aria-pressed', on)
     if (!on) done.hidden = reticle.hidden = true
