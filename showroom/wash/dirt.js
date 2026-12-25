@@ -380,15 +380,13 @@ export function brush(grid, point, radius, tool, amount) {
   return { x0, y0, z0, x1, y1, z1, removed, rinsed }
 }
 
-// Where the lather in each voxel goes next: the voxel below, a lower neighbour, the floor (-1)
-// or nowhere (-2), as on a flat roof. Listed from the sills up so one step moves foam one voxel.
+// Work out where lather goes. The top of the car (bonnet, windscreen, roof) is treated as a
+// skin: one value per column of voxels, flowing over the height map of the car. Anything below
+// that skin is a wall, where lather drops from voxel to voxel. Storing the skin per voxel would
+// show the voxel layers as bands wherever a shallow panel cuts through them.
 function drainage(grid) {
-  const { nx, ny, nz, region, occupied } = grid
-  const cells = [],
-    falls = [],
-    lanes = []
-  const layer = nx * ny,
-    { h } = grid
+  const { nx, ny, nz, region, occupied, h } = grid
+  const layer = nx * ny
   // Height of the car's upper surface in every column, or -1 beside the car.
   const top = new Int16Array(nx * nz).fill(-1)
   for (let k = 0; k < nz; k++)
@@ -398,57 +396,90 @@ function drainage(grid) {
           top[i + nx * k] = j
           break
         }
+  const columnAt = new Int32Array(nx * nz).fill(-1),
+    skinned = new Uint8Array(nx * ny * nz)
+  const place = [],
+    members = [],
+    start = [0]
+  for (let k = 0; k < nz; k++)
+    for (let i = 0; i < nx; i++) {
+      const here = top[i + nx * k]
+      if (here < 0) continue
+      const from = members.length
+      for (let j = Math.max(0, here - 2); j < Math.min(ny, here + 3); j++) {
+        const c = i + nx * (j + ny * k)
+        if (region[c]) {
+          members.push(c)
+          skinned[c] = 1
+        }
+      }
+      if (members.length === from) continue
+      columnAt[i + nx * k] = start.length - 1
+      place.push(i, k)
+      start.push(members.length)
+    }
+  const count = start.length - 1
+  // Per column: the column it drains into, -1 for the floor, -2 for nowhere, or a wall voxel
+  // c stored as -(c + 10).
+  const into = new Int32Array(count).fill(-2),
+    pace = new Float32Array(count)
+  const inside = (x, z) => x >= 0 && z >= 0 && x < nx && z < nz
+  for (let id = 0; id < count; id++) {
+    const i = place[id * 2],
+      k = place[id * 2 + 1],
+      here = top[i + nx * k]
+    // Lather runs a little faster in some places than in others.
+    pace[id] = 0.7 + 0.6 * valueNoise(i * h * 4, 0, k * h * 4)
+    // Read the slope over a hand's width, not from the next voxel, so a shallow windscreen
+    // still knows which way is down. Then step to one of the eight neighbours, chosen by a
+    // fixed dither so the average heading is the true one.
+    const level = (x, z) => {
+      const t = inside(x, z) ? top[x + nx * z] : -1
+      return Math.max(here - 8, Math.min(here + 8, t < 0 ? here - 8 : t))
+    }
+    const gx = level(i - 5, k) - level(i + 5, k),
+      gz = level(i, k - 5) - level(i, k + 5)
+    const steep = Math.max(Math.abs(gx), Math.abs(gz))
+    const under = here - 3 >= 0 ? i + nx * (here - 3 + ny * k) : -1
+    const wall = under >= 0 && region[under] ? -(under + 10) : 0
+    if (steep > 0) {
+      let di = hash(i, 3, k) * steep < Math.abs(gx) ? Math.sign(gx) : 0,
+        dk = hash(k, 11, i) * steep < Math.abs(gz) ? Math.sign(gz) : 0
+      if (!di && !dk) {
+        if (Math.abs(gx) > Math.abs(gz)) di = Math.sign(gx)
+        else dk = Math.sign(gz)
+      }
+      const x = i + di,
+        z = k + dk
+      const low = inside(x, z) ? top[x + nx * z] : -1,
+        next = low >= 0 ? columnAt[x + nx * z] : -1
+      const fall = here - low
+      if (next >= 0 && fall >= -1 && fall <= 3) into[id] = next
+      // Over an edge: down the panel underneath, on to a lower part of the car, or off it.
+      else if (wall) into[id] = wall
+      else if (next >= 0 && fall > 3) into[id] = next
+      else if (low < 0) into[id] = -1
+    } else {
+      // Dead level, as on a roof: spread towards the nearer edge of the car.
+      const sx = i >= nx / 2 ? 1 : -1,
+        sz = k >= nz / 2 ? 1 : -1
+      const a = inside(i + sx, k) ? columnAt[i + sx + nx * k] : -1,
+        b = inside(i, k + sz) ? columnAt[i + nx * (k + sz)] : -1
+      into[id] = a >= 0 ? a : b >= 0 ? b : wall || -2
+    }
+  }
+  // Wall voxels, listed from the sills up so one step moves lather one voxel.
+  const cells = [],
+    falls = [],
+    lanes = []
   for (let j = 0; j < ny; j++)
     for (let k = 0; k < nz; k++)
       for (let i = 0; i < nx; i++) {
         const c = i + nx * (j + ny * k)
-        if (!region[c]) continue
-        const below = j > 0 && region[c - nx] ? c - nx : -2
-        let to = below
-        const here = top[i + nx * k]
-        if (j >= here - 2) {
-          // Part of the skin on top of the car, as on a windscreen, a bonnet or a roof. The
-          // lather follows the steepest way down that surface and keeps its depth in it,
-          // so the layer you can see is the one that moves.
-          // Read the slope over a hand's width, not from the next voxel, so a shallow
-          // windscreen still knows which way is down. Then step to one of the eight
-          // neighbours, chosen by a fixed dither so the average heading is the true one
-          // and the lather does not collect into ruler-straight channels.
-          const level = (x, z) => {
-            const t = x < 0 || z < 0 || x >= nx || z >= nz ? -1 : top[x + nx * z]
-            return Math.max(here - 8, Math.min(here + 8, t < 0 ? here - 8 : t))
-          }
-          const gx = level(i - 5, k) - level(i + 5, k),
-            gz = level(i, k - 5) - level(i, k + 5)
-          const steep = Math.max(Math.abs(gx), Math.abs(gz))
-          let di = 0,
-            dk = 0,
-            low = here
-          if (steep > 0) {
-            if (hash(i, j, k) * steep < Math.abs(gx)) di = Math.sign(gx)
-            if (hash(k, i, j + 7) * steep < Math.abs(gz)) dk = Math.sign(gz)
-            if (!di && !dk)
-              Math.abs(gx) > Math.abs(gz) ? (di = Math.sign(gx)) : (dk = Math.sign(gz))
-            const x = i + di,
-              z = k + dk
-            low = x < 0 || z < 0 || x >= nx || z >= nz ? -1 : top[x + nx * z]
-          }
-          const fall = here - low,
-            beside = i + di + nx * ny * (k + dk)
-          if (steep > 0 && fall >= -1 && fall <= 3 && low >= 0) {
-            const along = beside + nx * (j - fall)
-            to = j - fall >= 0 && j - fall < ny && region[along] ? along : beside + nx * low
-          } else if (fall > 3 && below < 0) {
-            // Over an edge with nothing underneath: on to whatever lies below, or the floor.
-            to = low < 0 ? -1 : beside + nx * low
-          } else if (steep === 0) {
-            // Dead level, as on a roof: spread towards the nearer edge of the car.
-            const sx = i >= nx / 2 ? 1 : -1,
-              sz = k >= nz / 2 ? 1 : -1
-            if (i + sx >= 0 && i + sx < nx && region[c + sx]) to = c + sx
-            else if (k + sz >= 0 && k + sz < nz && region[c + sz * layer]) to = c + sz * layer
-          }
-        } else if (below < 0) {
+        if (!region[c] || skinned[c]) continue
+        let to = -2
+        if (j > 0 && region[c - nx]) to = c - nx
+        else {
           let open = true
           for (let y = j - 1; y >= 0 && open; y--) if (occupied[c - nx * (j - y)]) open = false
           if (open) to = -1
@@ -466,25 +497,39 @@ function drainage(grid) {
         }
         cells.push(c)
         falls.push(to)
-        // Lather runs a little faster in some places than in others.
-        const lane = valueNoise(i * h * 4, 0, k * h * 4)
-        lanes.push(0.7 + 0.6 * lane)
+        lanes.push(0.7 + 0.6 * valueNoise(i * h * 4, j * h * 4, k * h * 4))
       }
   return {
     cells: Int32Array.from(cells),
     falls: Int32Array.from(falls),
     lanes: Float32Array.from(lanes),
+    columnAt,
+    top,
+    place: Int32Array.from(place),
+    members: Int32Array.from(members),
+    start: Int32Array.from(start),
+    into,
+    pace,
+    depth: new Uint8Array(count),
+    next: new Int16Array(count),
   }
 }
 
+// Weight drives the slide, so a heavy clump outruns the coat under it and a thin film (under
+// 45) clings where it is.
+const slide = (foam, pace) =>
+  foam < 45 ? 0 : Math.round(pace * (foam * 0.015 + (foam / 255) ** 2 * 24))
+
 /**
  * Let the lather creep down one step. Returns the changed voxel box and the places where foam
- * left the body, as x, z, amount triples, or undefined when no foam moved.
+ * left the body, as x, y, z, amount groups, or undefined when no foam moved.
  */
 export function sag(grid) {
   if (!grid.lathered) return
-  const { nx, ny, min, h, data, shell, sums, region } = grid
-  const { cells, falls, lanes } = (grid.drains ??= drainage(grid))
+  const { nx, ny, nz, min, h, data, shell, sums } = grid
+  const drains = (grid.drains ??= drainage(grid))
+  const { cells, falls, lanes, columnAt, place, members, start, into, pace, depth, next } = drains
+  const layer = nx * ny
   let x0 = Infinity,
     y0 = Infinity,
     z0 = Infinity,
@@ -493,79 +538,100 @@ export function sag(grid) {
     z1 = -1,
     any = false
   const drips = []
-  const layer = nx * ny
-  for (let n = 0; n < cells.length; n++) {
-    const c = cells[n],
-      o = c * 4 + FOAM
-    let foam = data[o]
-    if (foam < 1) continue
-    any = true
-    const to = falls[n]
-    let changed = false
-    // Lather is sticky. It closes over gaps beside it, so a coat stays one piece and does
-    // not comb out into separate lines.
-    if (foam >= 60)
-      for (const beside of [c - 1, c + 1, c - layer, c + layer]) {
-        if (beside < 0 || beside >= region.length || !region[beside]) continue
-        // Only a gap with lather on its far side as well is closed, so the coat heals
-        // without creeping outwards.
-        const far = 2 * beside - c
-        if (far < 0 || far >= region.length || data[far * 4 + FOAM] < 60) continue
-        const give = Math.round((foam - data[beside * 4 + FOAM]) * 0.1)
-        if (give < 4) continue
-        data[beside * 4 + FOAM] += give
-        foam -= give
-        if (shell[beside]) sums[FOAM] += give
-        if (shell[c]) sums[FOAM] -= give
-        changed = true
-      }
-    // Weight drives the slide, so a heavy clump outruns the coat under it and a thin film
-    // (under 45) clings where it is.
-    const load = foam / 255
-    let moved =
-      to === -2 || foam < 45 ? 0 : Math.round(lanes[n] * (foam * 0.015 + load * load * 24))
-    if (moved > 0 && to >= 0) {
-      moved = Math.min(moved, 255 - data[to * 4 + FOAM])
-      if (moved > 0) {
-        data[to * 4 + FOAM] += moved
-        if (shell[to]) sums[FOAM] += moved
-        if (data[to * 4 + FOAM] >= 70 && !data[to * 4 + SOAPED]) {
-          data[to * 4 + SOAPED] = 255
-          if (shell[to]) grid.soaped++
-        }
-      }
+  // Write one voxel, keeping the running totals and the changed box in step.
+  const put = (c, value) => {
+    const o = c * 4 + FOAM
+    if (data[o] === value) return
+    if (shell[c]) sums[FOAM] += value - data[o]
+    data[o] = value
+    if (value >= 70 && !data[c * 4 + SOAPED]) {
+      data[c * 4 + SOAPED] = 255
+      if (shell[c]) grid.soaped++
     }
-    if (moved > 0) {
-      foam -= moved
-      if (shell[c]) sums[FOAM] -= moved
-      changed = true
-    }
-    if (!changed) continue
-    data[o] = foam
     const i = c % nx,
       j = Math.floor(c / nx) % ny,
       k = Math.floor(c / layer)
-    if (moved > 0 && to === -1)
-      drips.push(min.x + (i + 0.5) * h, min.y + j * h, min.z + (k + 0.5) * h, moved)
-    if (i - 1 < x0) x0 = i - 1
-    if (i + 1 > x1) x1 = i + 1
-    const lowest = to >= 0 ? Math.min(j - 1, Math.floor(to / nx) % ny) : j - 1
-    if (lowest < y0) y0 = lowest
-    if (j + 1 > y1) y1 = j + 1
-    if (k - 1 < z0) z0 = k - 1
-    if (k + 1 > z1) z1 = k + 1
+    if (i < x0) x0 = i
+    if (i > x1) x1 = i
+    if (j < y0) y0 = j
+    if (j > y1) y1 = j
+    if (k < z0) z0 = k
+    if (k > z1) z1 = k
+  }
+  const drip = (i, j, k, amount) =>
+    drips.push(min.x + (i + 0.5) * h, min.y + j * h, min.z + (k + 0.5) * h, amount)
+
+  // The skin. A column is as foamy as its foamiest voxel, which also evens out what the
+  // brush left through the thickness of the skin.
+  const count = into.length
+  for (let id = 0; id < count; id++) {
+    let most = 0
+    for (let m = start[id]; m < start[id + 1]; m++)
+      if (data[members[m] * 4 + FOAM] > most) most = data[members[m] * 4 + FOAM]
+    depth[id] = next[id] = most
+    if (most) any = true
+  }
+  for (let id = 0; id < count; id++) {
+    let foam = depth[id]
+    if (foam < 1) continue
+    const i = place[id * 2],
+      k = place[id * 2 + 1]
+    // Lather is sticky. It closes a gap that has lather on its far side too, so a coat stays
+    // in one piece without creeping outwards.
+    if (foam >= 60)
+      for (let side = 0; side < 4; side++) {
+        const dx = side === 0 ? 1 : side === 1 ? -1 : 0,
+          dz = side === 2 ? 1 : side === 3 ? -1 : 0
+        const x = i + 2 * dx,
+          z = k + 2 * dz
+        if (x < 0 || z < 0 || x >= nx || z >= nz) continue
+        const beside = columnAt[i + dx + nx * (k + dz)],
+          far = columnAt[x + nx * z]
+        if (beside < 0 || far < 0 || depth[far] < 60) continue
+        const give = Math.round((foam - depth[beside]) * 0.1)
+        if (give < 4) continue
+        next[beside] += give
+        next[id] -= give
+        foam -= give
+      }
+    const to = into[id]
+    let moved = to === -2 ? 0 : slide(foam, pace[id])
+    if (moved < 1) continue
+    if (to >= 0) moved = Math.min(moved, Math.max(0, 255 - next[to]))
+    else if (to < -2) {
+      const wall = -to - 10
+      moved = Math.min(moved, 255 - data[wall * 4 + FOAM])
+      if (moved > 0) put(wall, data[wall * 4 + FOAM] + moved)
+    } else drip(i, drains.top[i + nx * k], k, moved)
+    if (moved < 1) continue
+    if (to >= 0) next[to] += moved
+    next[id] -= moved
+  }
+  for (let id = 0; id < count; id++) {
+    if (!depth[id] && next[id] <= 0) continue
+    const value = Math.max(0, Math.min(255, next[id]))
+    for (let m = start[id]; m < start[id + 1]; m++) put(members[m], value)
+  }
+
+  // The walls.
+  for (let n = 0; n < cells.length; n++) {
+    const c = cells[n],
+      foam = data[c * 4 + FOAM]
+    if (foam < 1) continue
+    any = true
+    const to = falls[n]
+    let moved = to === -2 ? 0 : slide(foam, lanes[n])
+    if (moved < 1) continue
+    if (to >= 0) {
+      moved = Math.min(moved, 255 - data[to * 4 + FOAM])
+      if (moved < 1) continue
+      put(to, data[to * 4 + FOAM] + moved)
+    } else drip(c % nx, Math.floor(c / nx) % ny, Math.floor(c / layer), moved)
+    put(c, foam - moved)
   }
   grid.lathered = any
   if (x1 < 0) return
-  return {
-    x0: Math.max(0, x0 - 1),
-    y0: Math.max(0, y0),
-    z0: Math.max(0, z0),
-    x1: Math.min(nx - 1, x1 + 1),
-    y1: Math.min(ny - 1, y1),
-    z1: Math.min(grid.nz - 1, z1),
-    drips,
-  }
+  return { x0, y0, z0, x1, y1, z1: Math.min(nz - 1, z1), drips }
 }
 
 export function progress(grid) {
@@ -634,7 +700,7 @@ const surface = `
     float foam=smoothstep(.16,.5,washState.g*(.42+1.2*lather));
     float bubbles=washNoise(slid*300.)*.5+washNoise(slid*820.)*.5;
     float body=smoothstep(.3,.95,washState.g*(.5+lather));
-    vec3 suds=mix(vec3(.82,.87,.93),vec3(1.),body)*(.86+.14*bubbles);
+    vec3 suds=mix(vec3(.9,.93,.97),vec3(1.),body)*(.9+.1*bubbles);
     diffuseColor.rgb=mix(diffuseColor.rgb,suds,foam);
     roughnessFactor=mix(roughnessFactor,.62,foam);
     metalnessFactor*=1.-foam;
