@@ -121,6 +121,9 @@
         >
           <i data-lucide="sliders-horizontal"></i>
         </button>
+        <button id="wash-mode" aria-label="Yıkama modu" title="Yıkama modu" aria-pressed="true">
+          <i data-lucide="droplets"></i>
+        </button>
         <button id="spin" aria-label="Auto rotate" title="Auto rotate">
           <i data-lucide="rotate-3d"></i>
         </button>
@@ -174,6 +177,35 @@
         />
       </section>
     </noscript>
+    <section id="wash" aria-label="Araba yıkama" hidden>
+      <p id="wash-hint" aria-live="polite"></p>
+      <div class="wash-bar">
+        <div id="wash-tools" role="group" aria-label="Yıkama aleti">
+          <button data-tool="water" aria-pressed="true" aria-keyshortcuts="Q" title="Su (Q)">
+            <i data-lucide="droplets"></i><span>Su</span>
+          </button>
+          <button data-tool="foam" aria-pressed="false" aria-keyshortcuts="W" title="Köpük (W)">
+            <i data-lucide="spray-can"></i><span>Köpük</span>
+          </button>
+          <button data-tool="dry" aria-pressed="false" aria-keyshortcuts="E" title="Kurut (E)">
+            <i data-lucide="wind"></i><span>Kurut</span>
+          </button>
+        </div>
+        <div class="wash-meter" title="Temizlik">
+          <div class="wash-track"><i id="wash-fill"></i></div>
+          <output id="wash-clean">0%</output>
+        </div>
+        <button id="wash-reset" aria-label="Arabayı yeniden kirlet" title="Arabayı yeniden kirlet">
+          <i data-lucide="rotate-ccw"></i>
+        </button>
+      </div>
+    </section>
+    <div id="wash-done" role="status" hidden>
+      <i data-lucide="sparkles"></i>
+      <strong>Tertemiz</strong>
+      <span id="wash-time"></span>
+      <button id="wash-again">Yeniden kirlet</button>
+    </div>
     <footer>
       <div id="credit">
         <div>Model by <a id="artist" target="_blank" rel="noopener"></a> ↗</div>

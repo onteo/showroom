@@ -5,6 +5,7 @@ import { closePanel } from './panels.js'
 import { setupShortcuts } from './shortcuts.js'
 import { setupMusic } from './music.js'
 import { enableCapture } from './capture.js'
+import { setupWash } from './wash-ui.js'
 import {
   $,
   buttons,
@@ -26,6 +27,11 @@ import {
   Ellipsis,
   Info,
   X,
+  Droplets,
+  SprayCan,
+  Wind,
+  RotateCcw,
+  Sparkles,
 } from 'lucide'
 import {
   createShowroom,
@@ -48,11 +54,20 @@ createIcons({
     Ellipsis,
     Info,
     X,
+    Droplets,
+    SprayCan,
+    Wind,
+    RotateCcw,
+    Sparkles,
   },
 })
 const initialView = () => (location.hash === '#roof' ? 'roof' : 'overview')
 let app
 const canvas = $('canvas')
+// Capture URLs feed the visual tests, which expect the plain showroom.
+const params = new URLSearchParams(location.search)
+const washable = !params.has('capture') && params.get('wash') !== '0'
+const washUi = setupWash(() => app?.wash, washable)
 const compactMemory = navigator.deviceMemory <= 4 || matchMedia('(pointer: coarse)').matches
 const cache = createShowroomCache(
   canvas,
@@ -104,6 +119,9 @@ function mount(id) {
     vehicle,
     initialView: initialView(),
     initialHall: hallPicker.value,
+    washable,
+    washAssets: import.meta.env.BASE_URL + 'wash/',
+    onWash: washUi.update,
     onHallError(error, current) {
       // The renderer kept the previous room. Repair this history entry so Back
       // does not immediately retry the failed download.
@@ -121,6 +139,8 @@ function mount(id) {
     },
   })
   showFinishes(app)
+  // Development builds expose the viewer for manual checks in the console.
+  if (import.meta.env.DEV) window.__viewer = app
   // Each mount reuses the same loading label. A slow response from the previous
   // vehicle must never hide the new label or replace it with an error.
   const mounted = app
@@ -128,6 +148,7 @@ function mount(id) {
     .then((ok) => {
       if (!ok || app !== mounted) return
       loading.finish()
+      washUi.mounted()
       $('#doors').hidden = !app.hasDoors
     })
     .catch((error) => {

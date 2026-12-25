@@ -1,0 +1,67 @@
+# Pressure washer gun with a gloved right hand. Barrel along +Y, Z up, metres.
+# Build: bob eval --scene --out ../../public/wash/gun.glb washer-gun.pipe
+_tilt = -14
+cam_at = (-0.42,-0.62,0.34)
+cam_look = (0.02,0.22,-0.02)
+cam_fov = 38
+
+# Housing: side profile (y,z) extruded across x.
+_side = [(-0.075,0.000),(-0.085,0.020),(-0.080,0.046),(-0.050,0.058),(0.060,0.056),(0.120,0.046),(0.150,0.036),(0.150,0.012),(0.110,0.002),(0.050,-0.004)]
+body = extrude2d(_side, 0.044) | move(0,0,-0.022) | rot(90,0,90) | bevel(all, 0.006, segs=3)
+  | mat("plastic", color="#23262b", roughness=0.42, wear=0.25)
+
+# Accent shell on top and the pressure dial at the back.
+accent = box(0.046, 0.115, 0.012, at=(0, 0.035, 0.053)) | bevel(all, 0.005, segs=3)
+  | mat("plastic", color="#f2b705", roughness=0.35, wear=0.2)
+dial = cyl(0.017, 0.012, axis=y, at=(0,-0.086,0.030)) | bevel(all, 0.002, segs=2)
+  | mat("plastic", color="#f2b705", roughness=0.4)
+
+# Pistol grip with rubber ribs, leaning back.
+grip = box(0.036, 0.048, 0.125, at=(0,-0.035,-0.060)) | bevel(vertical, 0.014, segs=5)
+  | rot(_tilt,0,0, origin=(0,-0.035,0))
+  | mat("rubber", color="#15171a", roughness=0.75)
+ribs = box(0.039, 0.050, 0.004, at=[(0,-0.035,-0.030-0.012*i) for i in range(7)])
+  | bevel(vertical, 0.014, segs=4) | rot(_tilt,0,0, origin=(0,-0.035,0))
+  | mat("rubber", color="#0c0d0f", roughness=0.85)
+
+# Trigger and guard.
+trigger = box(0.012, 0.014, 0.058, at=(0,0.022,-0.034)) | bevel(vertical, 0.004, segs=3)
+  | rot(18,0,0, origin=(0,0.022,-0.004)) | mat("plastic", color="#f2b705", roughness=0.4)
+guard = tube(spline([(0,0.085,-0.002),(0,0.075,-0.040),(0,0.040,-0.078),(0,-0.005,-0.088)],8), r=0.0045)
+  | mat("plastic", color="#23262b", roughness=0.45)
+
+# Lance: brass coupling, insulated sleeve, steel tube, angled nozzle with guard.
+coupling = cyl(0.0135, 0.034, axis=y, at=(0,0.166,0.026)) | bevel(all, 0.002, segs=2) | mat("brass", wear=0.35)
+nut = polygon(6, 0.0165, 0.014) | rot(90,0,0) | move(0,0.190,0.026) | mat("brass", wear=0.35)
+sleeve = cyl(0.0155, 0.150, axis=y, at=(0,0.275,0.026)) | bevel(all, 0.004, segs=3)
+  | mat("rubber", color="#111316", roughness=0.8)
+sleeve_ribs = torus(0.0155, 0.0022, at=[(0,0.215+0.020*i,0.026) for i in range(7)], rot=(90,0,0))
+  | mat("rubber", color="#0a0b0d", roughness=0.9)
+lance = cyl(0.0085, 0.360, axis=y, at=(0,0.520,0.026)) | mat("brushed_steel", wear=0.3)
+tip_nut = polygon(6, 0.0125, 0.020) | rot(90,0,0) | move(0,0.705,0.026) | mat("brass", wear=0.3)
+nozzle = cone(0.0105, 0.0070, 0.036) | rot(-90,0,0) | move(0,0.735,0.026) | mat("brass", wear=0.3)
+nozzle_guard = pipe(0.019, 0.016, 0.040) | rot(90,0,0) | move(0,0.742,0.026)
+  | mat("plastic", color="#f2b705", roughness=0.4)
+
+# High pressure hose leaving the foot of the grip.
+hose_nut = cyl(0.012, 0.022, at=(0,-0.070,-0.130)) | mat("brass", wear=0.4)
+hose = tube(spline([(0,-0.071,-0.135),(0,-0.080,-0.230),(0.030,-0.130,-0.360),(0.110,-0.260,-0.470),(0.220,-0.470,-0.520)],10), r=0.0085)
+  | mat("rubber", color="#0d0e10", roughness=0.6)
+
+# Gloved right hand: palm on the right, fingers round the front, thumb over the left.
+_glove = "#1d5fc4"
+def _g(p) = p | mat("rubber", color=_glove, roughness=0.38, wear=0.3)
+def finger(zz, reach, rad) = tube(spline([(0.036,-0.034,zz+0.008),(0.039,0.002,zz+0.002),(0.027,0.026+reach,zz-0.003),(0.000,0.033+reach,zz-0.007),(-0.025,0.016+reach,zz-0.010),(-0.029,-0.008,zz-0.010)],8), r=rad) + sphere(rad, at=(-0.029,-0.008,zz-0.010)) + sphere(rad*1.2, at=(0.038,-0.004,zz+0.003))
+index = _g(tube(spline([(0.036,-0.034,-0.012),(0.040,0.008,-0.012),(0.029,0.042,-0.020),(0.006,0.052,-0.027),(-0.011,0.043,-0.031)],8), r=0.0100) + sphere(0.0100, at=(-0.011,0.043,-0.031)) + sphere(0.0125, at=(0.039,0.002,-0.011)))
+fingers = _g(finger(-0.040, 0.000, 0.0108) + finger(-0.0615, -0.005, 0.0104) + finger(-0.082, -0.011, 0.0094))
+thumb = _g(tube(spline([(0.034,-0.066,-0.040),(0.018,-0.083,-0.016),(-0.012,-0.076,-0.004),(-0.027,-0.048,-0.004),(-0.029,-0.016,-0.008)],8), r=0.0125) + sphere(0.0125, at=(-0.029,-0.016,-0.008)))
+palm = _g((sphere(0.05) | scale(0.50, 0.92, 1.08) | move(0.034,-0.040,-0.052) | rot(_tilt,0,0, origin=(0,-0.035,0))) + (sphere(0.03) | scale(0.8,1.0,1.1) | move(0.022,-0.070,-0.035)))
+wrist = _g(tube([(0.036,-0.058,-0.080),(0.052,-0.110,-0.128),(0.066,-0.160,-0.170)], r=[0.036,0.032,0.031]))
+cuff = tube([(0.060,-0.140,-0.154),(0.074,-0.188,-0.192)], r=0.0355) | mat("rubber", color="#174a9c", roughness=0.45)
+sleeve_arm = tube(spline([(0.070,-0.176,-0.182),(0.110,-0.300,-0.270),(0.170,-0.480,-0.390),(0.260,-0.740,-0.560)],6), r=0.047)
+  | mat("fabric", color="#1d2c44", roughness=0.85)
+sleeve_hem = torus(0.041, 0.006) | rot(-52,0,-20) | move(0.071,-0.178,-0.184) | mat("fabric", color="#16233a", roughness=0.9)
+
+light("area", at=(-0.6,-0.5,0.9), look=(0,0.2,0), power=60, size=0.6)
+light("area", at=(0.7,0.2,0.5), look=(0,0.2,0), power=25, size=0.5)
+camera(cam_at, cam_look, fov=cam_fov)

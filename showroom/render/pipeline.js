@@ -8,7 +8,8 @@ import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 
 // Resolve the transparent optical layers before tone mapping and display conversion.
-export function pipeline(renderer, root) {
+// overlay draws extra geometry into the scene target before the screen-space passes.
+export function pipeline(renderer, root, overlay) {
   const hdr = renderer.extensions.has('EXT_color_buffer_float')
   const target = new T.WebGLRenderTarget(1, 1, {
     type: hdr ? T.HalfFloatType : T.UnsignedByteType,
@@ -99,6 +100,11 @@ export function pipeline(renderer, root) {
     }
     renderer.render(scene, camera)
     if (cabin && refraction) cabin.draw(renderer, scene, camera)
+    if (overlay) {
+      renderer.setRenderTarget(target)
+      overlay()
+      renderer.setRenderTarget(target)
+    }
     if (ao) gtao.render(renderer, camera, size)
     // Rows of fluorescents fill the frame at low angles in Underground.
     // Keep their local halo without spreading light across the whole room.

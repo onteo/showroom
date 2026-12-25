@@ -779,3 +779,137 @@ nav button[aria-pressed='true'] {
   height: fit-content;
   max-height: 85vh;
 }
+
+/* Wash bay controls reuse the sheet styling of the camera bar and sit just above it. */
+.washing > canvas {
+  cursor: crosshair;
+}
+#wash {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(clamp(16px, 4.4vh, 54px) + 58px);
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+#wash-hint {
+  margin: 0;
+  min-height: 18px;
+  font-size: 13px;
+  letter-spacing: 0.2px;
+  color: #f1f3f5;
+  text-shadow: 0 1px 8px #000a;
+}
+.wash-bar,
+#wash-tools,
+.wash-meter,
+#wash-done {
+  display: flex;
+  align-items: center;
+}
+.wash-bar {
+  gap: 6px;
+  background: var(--sheet);
+  border: 1px solid #ffffff30;
+  backdrop-filter: blur(22px) saturate(130%);
+  box-shadow:
+    inset 0 1px #ffffff08,
+    0 6px 22px #0002;
+  border-radius: 36px;
+  padding: 4px;
+  pointer-events: auto;
+}
+#wash-tools button {
+  height: 40px;
+  padding: 0 16px;
+  font-size: 13px;
+  color: #e0e0e0;
+}
+#wash-tools button[aria-pressed='true'] {
+  color: #0c1116;
+  font-weight: 600;
+}
+.wash-meter {
+  gap: 10px;
+  padding: 0 8px 0 12px;
+  border-left: 1px solid #ffffff2e;
+}
+.wash-track {
+  width: clamp(70px, 12vw, 150px);
+  height: 6px;
+  border-radius: 6px;
+  background: #ffffff26;
+  overflow: hidden;
+}
+#wash-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  transition: width 0.25s ease-out;
+}
+#wash-clean {
+  min-width: 40px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 13px;
+  text-align: right;
+}
+#wash-reset {
+  width: 40px;
+  height: 40px;
+}
+#wash-done {
+  position: fixed;
+  left: 50%;
+  top: 24%;
+  transform: translateX(-50%);
+  gap: 12px;
+  padding: 10px 10px 10px 18px;
+  background: #101419ec;
+  border: 1px solid #ffffff30;
+  border-radius: 36px;
+  backdrop-filter: blur(22px);
+  box-shadow: 0 10px 40px #0006;
+  white-space: nowrap;
+}
+#wash-done svg {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}
+#wash-done span {
+  color: #cfd4da;
+  font-variant-numeric: tabular-nums;
+}
+#wash-done button {
+  height: 36px;
+  padding: 0 16px;
+  color: #0c1116;
+  background: var(--accent);
+  font-weight: 600;
+}
+@media (max-width: 820px), (max-height: 570px) {
+  #wash {
+    bottom: calc(var(--bottom) + 104px);
+    gap: 6px;
+  }
+  #wash-hint {
+    font-size: 12px;
+    padding: 0 14px;
+    text-align: center;
+  }
+  #wash-tools button {
+    padding: 0 11px;
+    height: 44px;
+  }
+  #wash-tools span {
+    display: none;
+  }
+  .wash-track {
+    width: 64px;
+  }
+}

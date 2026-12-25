@@ -10,6 +10,7 @@ import { sampleCount } from '../render/resolve.js'
 import { halls, defaultHall } from '../halls/halls.js'
 import { createLighting } from '../lighting/lighting.js'
 import { resources } from './resources.js'
+import { createWash } from '../wash/wash.js'
 
 // Even a memory hit can lead straight into synchronous GPU setup. Give the
 // browser a chance to paint pending UI before that work starts.
@@ -35,6 +36,10 @@ export function createShowroom(
     initialView = 'overview',
     initialHall = defaultHall,
     hallAssets = '/halls/',
+    // Off by default so embedded viewers stay plain showrooms.
+    washable = false,
+    washAssets = '/wash/',
+    onWash,
     inertia = true,
     onHallError,
     onProgress,
@@ -61,6 +66,7 @@ export function createShowroom(
     car,
     mirrors,
     lighting,
+    wash,
     render,
     pose,
     frame,
@@ -198,6 +204,8 @@ export function createShowroom(
       if (progress === 1) repaint = undefined
       dirty = true
     }
+    // The gun follows the pointer and the jet keeps moving after the trigger is released.
+    if (wash?.update(dt)) dirty = true
     // Stop drawing once the last static frame has accumulated all subpixel samples.
     if (!dirty && !rig.moving && t === Number(open) && sample === sampleCount) return
     rig.update(now, dt)
@@ -228,6 +236,7 @@ export function createShowroom(
     controls.dispose()
     mirrors?.dispose()
     if (!cache || !reusable) car?.dispose?.()
+    wash?.dispose()
     lighting?.dispose()
     if (!cache) library.dispose()
     render?.dispose()
@@ -270,7 +279,7 @@ export function createShowroom(
       mirrors = sideMirrors(root, vehicle.mirrorGlass)
     }
     pose = vehicle.pose ?? car.pose
-    render = pipeline(renderer, root)
+    render = pipeline(renderer, root, () => wash?.draw(scene, effects.night))
     lighting = createLighting(
       renderer,
       scene,
@@ -280,6 +289,19 @@ export function createShowroom(
       car.doorNodes ?? (car.doors ? [root] : []),
       vehicle.headlamps,
     )
+    if (washable)
+      wash = createWash({
+        renderer,
+        root,
+        camera,
+        canvas,
+        controls,
+        assets: washAssets,
+        invalidate() {
+          dirty = true
+        },
+        onChange: onWash,
+      })
     // A selection during startup can supersede the initial request. Wait for a
     // real room before rendering, even when the stale request finishes first.
     setHall(initialHall)
@@ -328,6 +350,10 @@ export function createShowroom(
     finishes,
     get hall() {
       return hall
+    },
+    // Available once ready resolves.
+    get wash() {
+      return wash
     },
     get hasDoors() {
       return Boolean(car?.doors)

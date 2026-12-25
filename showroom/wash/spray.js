@@ -1,0 +1,153 @@
+// Simulate the jet on the CPU. A few hundred points are enough for a continuous stream, and
+// each one turns into mist where the jet meets the car or the floor.
+import * as T from 'three'
+
+const LIMIT = 1400
+const kinds = {
+  // Speed in m/s, cone half-angle in radians, point size in metres, opacity, emission per second.
+  water: { speed: 17, cone: 0.02, size: 0.022, alpha: 0.55, rate: 620, splash: 1 },
+  foam: { speed: 9, cone: 0.075, size: 0.06, alpha: 0.75, rate: 520, splash: 0.45 },
+  dry: { speed: 22, cone: 0.06, size: 0.07, alpha: 0.05, rate: 260, splash: 0 },
+}
+
+export function createSpray() {
+  const position = new Float32Array(LIMIT * 3),
+    velocity = new Float32Array(LIMIT * 3),
+    // Remaining life, total life, size, opacity.
+    state = new Float32Array(LIMIT * 4),
+    // Distance left before the particle reaches the target. Negative once it is mist.
+    reach = new Float32Array(LIMIT),
+    splash = new Float32Array(LIMIT)
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.BufferAttribute(position, 3).setUsage(T.DynamicDrawUsage))
+  geometry.setAttribute('state', new T.BufferAttribute(state, 4).setUsage(T.DynamicDrawUsage))
+  const material = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { scale: { value: 1 }, light: { value: new T.Color(1, 1, 1) } },
+    vertexShader: `
+      attribute vec4 state;
+      uniform float scale;
+      varying float fade;
+      void main(){
+        vec4 mv=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*mv;
+        float life=clamp(state.x/max(state.y,.0001),0.,1.);
+        fade=state.w*smoothstep(0.,.25,life);
+        gl_PointSize=state.x>0.?clamp(state.z*scale/max(.05,-mv.z),1.,220.):0.;
+      }`,
+    fragmentShader: `
+      uniform vec3 light;
+      varying float fade;
+      void main(){
+        vec2 p=gl_PointCoord-.5;
+        float d=dot(p,p)*4.;
+        if(d>1.)discard;
+        // A soft core with a brighter rim reads as a droplet catching the room light.
+        float body=(1.-d)*(1.-d);
+        gl_FragColor=vec4(light*(.75+.5*d),fade*body);
+      }`,
+  })
+  const points = new T.Points(geometry, material)
+  points.frustumCulled = false
+  let cursor = 0,
+    debt = 0,
+    alive = 0
+  const axis = new T.Vector3(),
+    side = new T.Vector3(),
+    up = new T.Vector3(),
+    dir = new T.Vector3()
+  function spawn(origin, target, kind) {
+    const k = kinds[kind]
+    const i = cursor
+    cursor = (cursor + 1) % LIMIT
+    axis.copy(target).sub(origin)
+    const distance = axis.length()
+    axis.divideScalar(distance || 1)
+    side.set(1, 0, 0)
+    if (Math.abs(axis.x) > 0.9) side.set(0, 1, 0)
+    up.crossVectors(axis, side).normalize()
+    side.crossVectors(up, axis)
+    const angle = Math.random() * Math.PI * 2,
+      spread = Math.sqrt(Math.random()) * k.cone
+    dir
+      .copy(axis)
+      .addScaledVector(side, Math.cos(angle) * spread)
+      .addScaledVector(up, Math.sin(angle) * spread)
+      .normalize()
+    const speed = k.speed * (0.9 + 0.2 * Math.random())
+    // Start a random fraction of a frame along the jet so the stream has no visible pulses.
+    const lead = Math.random() * 0.05
+    position[i * 3] = origin.x + dir.x * lead
+    position[i * 3 + 1] = origin.y + dir.y * lead
+    position[i * 3 + 2] = origin.z + dir.z * lead
+    velocity[i * 3] = dir.x * speed
+    velocity[i * 3 + 1] = dir.y * speed
+    velocity[i * 3 + 2] = dir.z * speed
+    const life = distance / speed + 0.02
+    state[i * 4] = state[i * 4 + 1] = life
+    state[i * 4 + 2] = k.size * (0.7 + 0.6 * Math.random())
+    state[i * 4 + 3] = k.alpha
+    reach[i] = distance
+    // Remember how lively the impact should be. Zero means the particle just ends.
+    splash[i] = k.splash
+  }
+  return {
+    points,
+    get active() {
+      return alive > 0
+    },
+    update(dt, origin, target, kind) {
+      if (kind) {
+        debt += kinds[kind].rate * dt
+        while (debt >= 1) {
+          debt--
+          spawn(origin, target, kind)
+        }
+      } else debt = 0
+      alive = 0
+      for (let i = 0; i < LIMIT; i++) {
+        if (state[i * 4] <= 0) continue
+        state[i * 4] -= dt
+        const o = i * 3
+        const speed = Math.hypot(velocity[o], velocity[o + 1], velocity[o + 2])
+        if (reach[i] >= 0) {
+          reach[i] -= speed * dt
+          if (reach[i] < 0) {
+            if (!splash[i]) {
+              state[i * 4] = 0
+              continue
+            }
+            // Bounce back as slow mist around the point of impact.
+            const back = 0.07 + 0.16 * Math.random()
+            velocity[o] = -velocity[o] * back + (Math.random() - 0.5) * 3.2 * splash[i]
+            velocity[o + 1] = -velocity[o + 1] * back + (Math.random() - 0.2) * 2.6 * splash[i]
+            velocity[o + 2] = -velocity[o + 2] * back + (Math.random() - 0.5) * 3.2 * splash[i]
+            const life = 0.22 + 0.4 * Math.random()
+            state[i * 4] = state[i * 4 + 1] = life
+            state[i * 4 + 2] *= 1.5 + 1.3 * Math.random()
+            state[i * 4 + 3] *= 0.13
+            reach[i] = -1
+          }
+        } else {
+          velocity[o + 1] -= 4.5 * dt
+          const drag = Math.exp(-2.2 * dt)
+          velocity[o] *= drag
+          velocity[o + 1] *= drag
+          velocity[o + 2] *= drag
+        }
+        if (state[i * 4] <= 0) continue
+        position[o] += velocity[o] * dt
+        position[o + 1] += velocity[o + 1] * dt
+        position[o + 2] += velocity[o + 2] * dt
+        alive++
+      }
+      geometry.attributes.position.needsUpdate = true
+      geometry.attributes.state.needsUpdate = true
+    },
+    dispose() {
+      geometry.dispose()
+      material.dispose()
+    },
+  }
+}

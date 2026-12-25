@@ -17,6 +17,26 @@ Showroom is a real-time car viewer built with Three.js, WebGL 2 and Vite. Drag t
 
 </details>
 
+## Car wash mode
+
+This branch turns the showroom into a wash bay. Every car arrives dirty in every hall. Press and hold on the car to spray, and drag on the room to orbit as before.
+
+| Tool  | Key | What it does                                                           |
+| ----- | --- | ---------------------------------------------------------------------- |
+| Su    | `Q` | Knocks off loose mud and rinses foam. Sets the surface wet.            |
+| Köpük | `W` | Covers the panel in lather. Only soaped areas rinse completely.        |
+| Kurut | `E` | Blows the water off. The car is done when it is clean, rinsed and dry. |
+
+The droplet button in the toolbar switches wash mode off and returns the plain showroom. Add `?wash=0` to a URL for the same result. Capture URLs used by the visual tests never load the wash layer.
+
+Dirt, foam and water live in a voxel volume around the car ([showroom/wash/dirt.js](showroom/wash/dirt.js)), so no model needs wash-specific UVs and new vehicles work without changes. The volume also answers the pointer ray, which avoids a triangle raycast on million-triangle cars. The hand-held gun is drawn over the scene with its own lens ([showroom/wash/wash.js](showroom/wash/wash.js)). Its model is built from [tools/wash/washer-gun.pipe](tools/wash/washer-gun.pipe) with [Bob](https://github.com/Bndrwe/bob):
+
+```sh
+bob eval --scene --out public/wash/gun.glb tools/wash/washer-gun.pipe
+```
+
+Embedded viewers opt in with `createShowroom(canvas, { vehicle, washable: true, washAssets: '/wash/' })` and read progress from `onWash`.
+
 ## Explore the collection
 
 | Vehicle                         | View                                                                             | What to look for                                                          |
