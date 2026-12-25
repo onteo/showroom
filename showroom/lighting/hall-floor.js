@@ -70,6 +70,12 @@ export function hallFloor(maps, uniforms, shadows, space, contact, cast, baked) 
       `
       varying vec3 world;varying vec4 mirrorUV;
       uniform sampler2D tDiffuse,bodyMask,wetMap;
+      float sudsHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float sudsNoise(vec2 p){
+        vec2 i=floor(p),f=fract(p);
+        f=f*f*(3.-2.*f);
+        return mix(mix(sudsHash(i),sudsHash(i+vec2(1,0)),f.x),mix(sudsHash(i+vec2(0,1)),sudsHash(i+vec2(1)),f.x),f.y);
+      }
       uniform vec3 floorAlbedo;
       #ifdef GARAGE_FLOOR
         uniform sampler2D bakedFloor;
@@ -162,12 +168,20 @@ export function hallFloor(maps, uniforms, shadows, space, contact, cast, baked) 
         float patina=dot(diffuseColor.rgb,vec3(.18,.75,.07));
         diffuseColor.rgb=tile*clamp(.72+patina*5.,.75,1.25);
         // Standing water fills the pores first, so it breaks up along the surface grain.
-        vec2 pool=texture2D(wetMap,world.xz/14.+.5).rg;
+        vec3 pool=texture2D(wetMap,world.xz/14.+.5).rgb;
         float wet=smoothstep(.06,.5,pool.r*(.6+patina*2.2));
         diffuseColor.rgb*=1.-.4*wet;
         // Run-off carries the dirt it took off the car and leaves it in the puddles.
         float silt=wet*smoothstep(.04,.42,pool.g*(.7+patina*1.6));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.082,.05),.82*silt);
+        // Lather that slid off the car lies on the slab in ragged white islands.
+        float clump=sudsNoise(world.xz*9.)*.6+sudsNoise(world.xz*37.)*.4;
+        float suds=smoothstep(.1,.22,pool.b*(.3+1.5*clump));
+        float bubbles=sudsNoise(world.xz*160.)*.5+sudsNoise(world.xz*420.)*.5;
+        vec3 sudsTint=vec3(.9,.93,.97)*(.82+.18*bubbles);
+        suds*=.8+.2*clump;
+        diffuseColor.rgb=mix(diffuseColor.rgb,sudsTint,suds);
+        wet*=1.-suds;
       `,
       )
       .replace(
@@ -178,6 +192,7 @@ export function hallFloor(maps, uniforms, shadows, space, contact, cast, baked) 
         #ifdef GARAGE_FLOOR
           roughnessFactor=mix(clamp(.24+.38*patina+.2*tile.g,.2,.55),mix(.045,.2,silt),wet);
         #endif
+        roughnessFactor=mix(roughnessFactor,.8,suds);
       `,
       )
       .replace(
@@ -212,6 +227,7 @@ export function hallFloor(maps, uniforms, shadows, space, contact, cast, baked) 
           radiance=localLight*(strength*.84)/(1.+.28*max(0.,peak-1.));
           // A water film reflects at full strength where the dry slab scatters part of the image.
           radiance*=1.+.19*wet;
+          radiance*=1.-.9*suds;
         #endif
       `,
       )
@@ -219,10 +235,12 @@ export function hallFloor(maps, uniforms, shadows, space, contact, cast, baked) 
         '#include <aomap_fragment>',
         `
         #include <aomap_fragment>
+        // Lather stands proud of the slab, so it still catches light in the shadow of the car.
+        float lit=mix(shade*occlusion,max(shade*occlusion,.6),suds);
         #ifdef GARAGE_FLOOR
-          reflectedLight.indirectDiffuse=tile*shade*occlusion;
+          reflectedLight.indirectDiffuse=mix(tile,sudsTint,suds)*lit;
         #else
-          reflectedLight.indirectDiffuse*=shade*occlusion;
+          reflectedLight.indirectDiffuse*=lit;
         #endif
         #ifdef HEADLAMP_COUNT
           if(lampsOn && world.z>2.){

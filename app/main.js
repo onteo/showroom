@@ -32,6 +32,7 @@ import {
   ShowerHead,
   Wind,
   RotateCcw,
+  ArrowRight,
   Sparkles,
 } from 'lucide'
 import {
@@ -60,6 +61,7 @@ createIcons({
     ShowerHead,
     Wind,
     RotateCcw,
+    ArrowRight,
     Sparkles,
   },
 })

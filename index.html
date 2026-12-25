@@ -187,21 +187,24 @@
             </button>
           </li>
           <li>
-            <button data-stage="1" aria-pressed="false" disabled>
+            <button data-stage="1" aria-pressed="false">
               <b>2</b><i data-lucide="spray-can"></i><span>Köpük</span>
             </button>
           </li>
           <li>
-            <button data-stage="2" aria-pressed="false" disabled>
+            <button data-stage="2" aria-pressed="false">
               <b>3</b><i data-lucide="shower-head"></i><span>Durulama</span>
             </button>
           </li>
           <li>
-            <button data-stage="3" aria-pressed="false" disabled>
+            <button data-stage="3" aria-pressed="false">
               <b>4</b><i data-lucide="wind"></i><span>Kurulama</span>
             </button>
           </li>
         </ol>
+        <button id="wash-next" title="Bu adımı bitir (E)">
+          <span>Köpüğe geç</span><i data-lucide="arrow-right"></i>
+        </button>
         <div class="wash-meter" title="Temizlik">
           <div class="wash-track"><i id="wash-fill"></i></div>
           <output id="wash-clean">0%</output>
@@ -214,7 +217,7 @@
     <div id="wash-aim" aria-hidden="true" hidden></div>
     <div id="wash-done" role="status" hidden>
       <i data-lucide="sparkles"></i>
-      <strong>Tertemiz</strong>
+      <strong id="wash-verdict">Tertemiz</strong>
       <span id="wash-time"></span>
       <button id="wash-again">Yeniden kirlet</button>
     </div>

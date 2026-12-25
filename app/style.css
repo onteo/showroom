@@ -941,6 +941,23 @@ nav button[aria-pressed='true'] {
   width: 40px;
   height: 40px;
 }
+#wash-next {
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px 0 16px;
+  border-radius: 20px;
+  background: #ffffff14;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#wash-next:hover {
+  background: #ffffff26;
+}
+#wash-next svg {
+  width: 15px;
+  height: 15px;
+}
 #wash-done {
   position: fixed;
   left: 50%;
@@ -992,6 +1009,10 @@ nav button[aria-pressed='true'] {
   }
   .wash-track {
     width: 64px;
+  }
+  #wash-next {
+    padding: 0 10px 0 12px;
+    font-size: 12px;
   }
 }
 

@@ -1,0 +1,54 @@
+# Foam gun: the washer body with a foam cannon instead of the lance. Barrel along +Y, Z up.
+# Build: bob eval --scene --out ../../public/wash/foam-gun.glb foam-gun.pipe
+_tilt = -14
+cam_at = (-0.42,-0.62,0.34)
+cam_look = (0.02,0.22,-0.02)
+cam_fov = 38
+
+# Housing: side profile (y,z) extruded across x.
+_side = [(-0.075,0.000),(-0.085,0.020),(-0.080,0.046),(-0.050,0.058),(0.060,0.056),(0.120,0.046),(0.150,0.036),(0.150,0.012),(0.110,0.002),(0.050,-0.004)]
+body = extrude2d(_side, 0.044) | move(0,0,-0.022) | rot(90,0,90) | bevel(all, 0.006, segs=3)
+  | mat("plastic", color="#23262b", roughness=0.42, wear=0.25)
+
+# Accent shell on top and the pressure dial at the back.
+accent = box(0.046, 0.115, 0.012, at=(0, 0.035, 0.053)) | bevel(all, 0.005, segs=3)
+  | mat("plastic", color="#e23d2e", roughness=0.35, wear=0.2)
+dial = cyl(0.017, 0.012, axis=y, at=(0,-0.086,0.030)) | bevel(all, 0.002, segs=2)
+  | mat("plastic", color="#e23d2e", roughness=0.4)
+
+# Pistol grip with rubber ribs, leaning back.
+grip = box(0.036, 0.048, 0.125, at=(0,-0.035,-0.060)) | bevel(vertical, 0.014, segs=5)
+  | rot(_tilt,0,0, origin=(0,-0.035,0))
+  | mat("rubber", color="#15171a", roughness=0.75)
+ribs = box(0.039, 0.050, 0.004, at=[(0,-0.035,-0.030-0.012*i) for i in range(7)])
+  | bevel(vertical, 0.014, segs=4) | rot(_tilt,0,0, origin=(0,-0.035,0))
+  | mat("rubber", color="#0c0d0f", roughness=0.85)
+
+# Trigger and guard.
+trigger = box(0.012, 0.014, 0.058, at=(0,0.022,-0.034)) | bevel(vertical, 0.004, segs=3)
+  | rot(18,0,0, origin=(0,0.022,-0.004)) | mat("plastic", color="#e23d2e", roughness=0.4)
+guard = tube(spline([(0,0.085,-0.002),(0,0.075,-0.040),(0,0.040,-0.078),(0,-0.005,-0.088)],8), r=0.0045)
+  | mat("plastic", color="#23262b", roughness=0.45)
+
+# Foam cannon: short stub, brass mixing block with a dial, soap bottle below, wide nozzle.
+coupling = cyl(0.0135, 0.034, axis=y, at=(0,0.166,0.026)) | bevel(all, 0.002, segs=2) | mat("brass", wear=0.35)
+nut = polygon(6, 0.0165, 0.014) | rot(90,0,0) | move(0,0.190,0.026) | mat("brass", wear=0.35)
+stub = cyl(0.0085, 0.060, axis=y, at=(0,0.225,0.026)) | mat("brushed_steel", wear=0.3)
+block = box(0.036, 0.052, 0.036, at=(0,0.275,0.026)) | bevel(all, 0.004, segs=3) | mat("brass", wear=0.3)
+knob = cyl(0.015, 0.018, at=(0,0.275,0.053)) | bevel(all, 0.003, segs=2) | mat("plastic", color="#15171a", roughness=0.5)
+knob_mark = box(0.004, 0.022, 0.003, at=(0,0.275,0.063)) | mat("plastic", color="#e23d2e", roughness=0.4)
+cap = cyl(0.027, 0.024, at=(0,0.275,-0.004)) | bevel(all, 0.003, segs=2) | mat("plastic", color="#15171a", roughness=0.55)
+neck = cone(0.027, 0.043, 0.030) | rot(180,0,0) | move(0,0.275,-0.031) | mat("plastic", color="#f4f3ee", roughness=0.32)
+bottle = cyl(0.043, 0.140, at=(0,0.275,-0.116)) | bevel(all, 0.010, segs=4) | mat("plastic", color="#f4f3ee", roughness=0.32)
+label = cyl(0.0437, 0.060, at=(0,0.275,-0.110)) | mat("plastic", color="#e23d2e", roughness=0.45)
+barrel = cyl(0.018, 0.050, axis=y, at=(0,0.326,0.026)) | bevel(all, 0.003, segs=2) | mat("plastic", color="#15171a", roughness=0.5)
+fan = pipe(0.023, 0.018, 0.030) | rot(90,0,0) | move(0,0.352,0.026) | mat("plastic", color="#e23d2e", roughness=0.4)
+
+# High pressure hose leaving the foot of the grip.
+hose_nut = cyl(0.012, 0.022, at=(0,-0.070,-0.130)) | mat("brass", wear=0.4)
+hose = tube(spline([(0,-0.071,-0.135),(0,-0.080,-0.230),(0.030,-0.130,-0.360),(0.110,-0.260,-0.470),(0.220,-0.470,-0.520)],10), r=0.0085)
+  | mat("rubber", color="#0d0e10", roughness=0.6)
+
+light("area", at=(-0.6,-0.5,0.9), look=(0,0.2,0), power=60, size=0.6)
+light("area", at=(0.7,0.2,0.5), look=(0,0.2,0), power=25, size=0.5)
+camera(cam_at, cam_look, fov=cam_fov)

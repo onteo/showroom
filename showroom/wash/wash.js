@@ -2,6 +2,7 @@
 // own lens, so it keeps one size on screen while the showroom camera zooms.
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import {
   createGrid,
   createVolume,
@@ -11,6 +12,7 @@ import {
   brush,
   progress,
   soil,
+  sag,
 } from './dirt.js'
 import { createSpray } from './spray.js'
 
@@ -26,42 +28,96 @@ export const stages = [
 const LATHER = 0.72
 // Brush radius in metres and strength per second.
 const reachOf = { water: [0.15, 1], foam: [0.17, 1], dry: [0.19, 1] }
-// Where the grip rests in front of the gun camera, and the nozzle in the model's own frame.
-const REST = new T.Vector3(0.27, -0.165, -0.62)
-const NOZZLE = new T.Vector3(0, 0.026, -0.765)
+// Where the grip rests in front of the gun camera, and each nozzle in its model's own frame.
+const REST = new T.Vector3(0.25, -0.135, -0.7)
+const WASHER = new T.Vector3(0, 0.026, -0.765),
+  FOAMER = new T.Vector3(0, 0.026, -0.367)
+const nozzleOf = { water: WASHER, foam: FOAMER, dry: WASHER }
 const FORWARD = new T.Vector3(0, 0, -1)
-// The relaxed pose shows the gun's left flank. Following the cursor all the way would point the
-// lance straight down the line of sight and hide it behind the housing.
-const RELAXED = new T.Quaternion().setFromEuler(new T.Euler(0.05, 0.2, 0))
-const FOLLOW = 0.7
 // Clip-space z' = 0.02 z - 0.98 w keeps x, y and w, so the picture itself is unchanged.
 const SQUEEZE = new T.Matrix4().set(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.02, -0.98, 0, 0, 0, 1)
-let gunModel
+// How the gloved hand closes round the pistol grip: the wrist in the gun's frame, and how far
+// each finger travels from the model's open pose to its fist.
+const GRIP = {
+  at: [0.03, -0.04, 0.105],
+  turn: [-100, 0, 0],
+  scale: 0.026,
+  curl: { thumb: 0.5, index: 0.35, middle: 0.6, ring: 0.6, pink: 0.6 },
+}
+const models = new Map()
 
-function loadGun(url) {
-  gunModel ??= new GLTFLoader().loadAsync(url).then(({ scene }) => {
-    // The export carries the studio lights and camera of the source script.
-    const extra = []
-    scene.traverse((node) => {
-      if (node.isLight || node.isCamera) extra.push(node)
-      if (node.isMesh) {
-        node.castShadow = node.receiveShadow = true
-        node.material.envMapIntensity = 1
-        // Thin rubber lets some light through. A soft sheen along the silhouette stands in
-        // for that glow and separates the glove from a dark hall.
-        if (node.material.name === 'rubber' && node.material.color.b > 0.3) {
-          node.material.sheen = 0.9
-          node.material.sheenRoughness = 0.45
-          node.material.sheenColor = new T.Color(0.42, 0.66, 1)
-          node.material.clearcoat = 0.35
-          node.material.clearcoatRoughness = 0.38
-        }
-      }
-    })
-    for (const node of extra) node.removeFromParent()
-    return scene
+function load(url) {
+  if (!models.has(url)) models.set(url, new GLTFLoader().loadAsync(url))
+  return models.get(url)
+}
+function buildGun({ scene }) {
+  const gun = scene.clone()
+  // The export carries the studio lights and camera of the source script.
+  const extra = []
+  gun.traverse((node) => {
+    if (node.isLight || node.isCamera) extra.push(node)
+    if (node.isMesh) {
+      node.castShadow = node.receiveShadow = true
+      node.material.envMapIntensity = 1
+    }
   })
-  return gunModel
+  for (const node of extra) node.removeFromParent()
+  return gun
+}
+// The hand model is a rigged pair of arms with an open pose and a fist. Blend the right hand
+// between the two until it holds the grip, and fold the left arm away.
+function buildHand({ scene, animations }) {
+  const arms = cloneSkinned(scene)
+  const bones = []
+  arms.traverse((node) => {
+    if (node.isBone) bones.push(node)
+    if (node.isSkinnedMesh) {
+      node.frustumCulled = false
+      node.castShadow = node.receiveShadow = true
+      node.material.envMapIntensity = 1
+      // The black fabric would vanish against a dark hall. Lift it to charcoal.
+      node.material.color.setScalar(1.7)
+    }
+  })
+  const mixer = new T.AnimationMixer(arms)
+  const sample = (name) => {
+    const action = mixer.clipAction(animations.find((clip) => clip.name === name))
+    action.play()
+    mixer.setTime(0.5)
+    const pose = bones.map((bone) => [
+      bone.position.clone(),
+      bone.quaternion.clone(),
+      bone.scale.clone(),
+    ])
+    action.stop()
+    return pose
+  }
+  const open = sample('TakeIdle'),
+    fist = sample('Idle')
+  mixer.uncacheRoot(arms)
+  bones.forEach((bone, i) => {
+    bone.position.copy(open[i][0])
+    bone.quaternion.copy(open[i][1])
+    bone.scale.copy(open[i][2])
+    const finger = /^(thumb|index|middle|ring|pink)_L\d*R_\d+$/.exec(bone.name)
+    if (finger) bone.quaternion.slerp(fist[i][1], GRIP.curl[finger[1]])
+    if (bone.name.startsWith('upperarm_LL')) bone.scale.setScalar(1e-4)
+  })
+  arms.scale.setScalar(GRIP.scale)
+  arms.updateMatrixWorld(true)
+  // Carry the wrist to its place on the grip. The rest of the arm follows.
+  const wrist = bones.find((bone) => bone.name.startsWith('hand_LR'))
+  const position = new T.Vector3(),
+    rotation = new T.Quaternion(),
+    one = new T.Vector3(1, 1, 1)
+  wrist.matrixWorld.decompose(position, rotation, new T.Vector3())
+  const from = new T.Matrix4().compose(position, rotation, one).invert()
+  const turn = new T.Euler(...GRIP.turn.map(T.MathUtils.degToRad), 'YXZ')
+  const holder = new T.Group()
+  holder.matrixAutoUpdate = false
+  holder.matrix.compose(position.set(...GRIP.at), rotation.setFromEuler(turn), one).multiply(from)
+  holder.add(arms)
+  return holder
 }
 
 export function createWash({
@@ -116,11 +172,19 @@ export function createWash({
   key.shadow.radius = 5
   gunScene.add(key, key.target)
   let disposed = false
-  loadGun(assets + 'gun.glb').then((scene) => {
-    if (disposed) return
-    gun.add(scene.clone())
-    invalidate()
-  })
+  // The foam cannon is a different gun from the washer. Both share the hand.
+  const washer = new T.Group(),
+    foamer = new T.Group()
+  gun.add(washer, foamer)
+  const mount = (file, build, parent) =>
+    load(assets + file).then((model) => {
+      if (disposed) return
+      parent.add(build(model))
+      invalidate()
+    })
+  mount('gun.glb', buildGun, washer)
+  mount('foam-gun.glb', buildGun, foamer)
+  mount('hand.glb', buildHand, gun)
 
   // A cached car returns at the stage where the player left it.
   let current = Math.min(grid.stage, stages.length - 1)
@@ -132,7 +196,6 @@ export function createWash({
   const pointer = new T.Vector2(0.35, -0.2),
     aim = new T.Quaternion(),
     wanted = new T.Quaternion(),
-    full = new T.Quaternion(),
     ray = new T.Raycaster(),
     hit = new T.Vector3(),
     nozzle = new T.Vector3(),
@@ -142,6 +205,12 @@ export function createWash({
     murk = 0,
     drops = 0,
     seen = false,
+    // Time owed to the next step of the lather creeping down, and whether the last one moved.
+    // Whether the player has used the tool of the current stage. A stage with nothing left
+    // to do must not close itself the moment it is opened.
+    worked = false,
+    sagOwed = 0,
+    creeping = false,
     recoil = 0,
     shown = 0,
     lastReport = 0
@@ -157,7 +226,6 @@ export function createWash({
   function reportAim(active) {
     if (!onAim) return
     if (!enabled || !seen) return onAim(null)
-    if (!active) aimAt()
     const [radius] = reachOf[tool]
     const spread = T.MathUtils.clamp(0.75 + nozzle.distanceTo(hit) * 0.13, 0.8, 1.7)
     const depth = Math.max(0.3, camera.position.distanceTo(hit))
@@ -231,10 +299,12 @@ export function createWash({
       1 - left(p.wet, mark.wet, 0.06),
     ].map((value) => Math.max(0, Math.min(1, value)))
     // Stages only move forward, so a finished one stays ticked when later work disturbs it.
+    // The tool never changes under the player's finger. A finished stage hands over on release.
     let advanced = false
-    if (grid.stage < stages.length && steps[grid.stage] >= 1) {
+    if (worked && !spraying && grid.stage < stages.length && steps[grid.stage] >= 1) {
       grid.stage++
       advanced = true
+      worked = false
       // The next stage measures its progress from where this one left the car.
       grid.marks = { foam: p.foam, clean: p.clean, wet: p.wet }
     }
@@ -260,31 +330,40 @@ export function createWash({
   }
 
   const local = new T.Vector3(),
-    ndc = new T.Vector3()
+    ndc = new T.Vector3(),
+    base = new T.Vector3(),
+    spot = new T.Vector3(),
+    lift = new T.Vector3()
   function poseGun(dt) {
-    // Point the lance at the spot under the cursor as the gun camera sees it.
-    const half = Math.tan(T.MathUtils.degToRad(gunCamera.fov / 2))
-    local
-      .set(pointer.x * half * gunCamera.aspect, pointer.y * half, -1)
-      .multiplyScalar(3.2)
-      .sub(REST)
-      .normalize()
+    washer.visible = tool !== 'foam'
+    foamer.visible = tool === 'foam'
+    // Narrow screens leave less room beside the car, so tuck the hand closer to the corner.
+    base.copy(REST)
+    base.x *= Math.min(1, 0.55 + 0.45 * gunCamera.aspect)
+    // Find the target as the gun camera sees it. The two lenses differ only in how wide they
+    // are, so a straight jet in the room stays straight here, and a barrel that points at this
+    // spot lies exactly along the jet.
+    const wide =
+      Math.tan(T.MathUtils.degToRad(gunCamera.fov / 2)) /
+      Math.tan(T.MathUtils.degToRad(camera.fov / 2))
+    spot.copy(hit).applyMatrix4(camera.matrixWorldInverse)
+    spot.set(spot.x * wide, spot.y * wide, Math.min(spot.z, -0.9))
+    // The barrel sits a little above the grip the gun turns about.
+    lift.set(0, nozzleOf[tool].y, 0).applyQuaternion(aim)
+    local.copy(spot).sub(base).sub(lift).normalize()
     wanted.setFromUnitVectors(FORWARD, local)
-    wanted.copy(full.copy(RELAXED).slerp(wanted, FOLLOW))
     const before = aim.angleTo(wanted)
-    aim.slerp(wanted, 1 - Math.exp(-dt * 14))
+    aim.slerp(wanted, 1 - Math.exp(-dt * 26))
     recoil = T.MathUtils.damp(recoil, spraying ? 1 : 0, 12, dt)
-    const shake = spraying ? 0.0016 : 0
+    const shake = spraying ? 0.0012 : 0
     gun.position
-      .copy(REST)
+      .copy(base)
       .addScaledVector(local, -0.014 * recoil)
       .add(
         ndc
           .set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
           .multiplyScalar(shake),
       )
-    // Narrow screens leave less room beside the car, so tuck the hand closer to the corner.
-    gun.position.x *= Math.min(1, 0.55 + 0.45 * gunCamera.aspect)
     gun.quaternion.copy(aim)
     shown = T.MathUtils.damp(shown, enabled ? 1 : 0, 9, dt)
     gun.position.y -= (1 - shown) * 0.6
@@ -299,7 +378,7 @@ export function createWash({
   // The gun camera and the scene camera use different lenses. Carry the nozzle across through
   // screen space so the jet starts exactly at the drawn tip.
   function nozzleInWorld() {
-    nozzle.copy(NOZZLE).applyMatrix4(gun.matrixWorld)
+    nozzle.copy(nozzleOf[tool]).applyMatrix4(gun.matrixWorld)
     const depth = -nozzle.z
     ndc.copy(nozzle).applyMatrix4(gunCamera.projectionMatrix)
     const half = Math.tan(T.MathUtils.degToRad(camera.fov / 2))
@@ -328,11 +407,24 @@ export function createWash({
       tool = id
       report(true)
     },
-    // Go back to a finished stage or on to the one just unlocked. Later stages stay locked.
+    // Pick any stage. Moving ahead of the wash closes the stages before it, so the player
+    // decides when the lather is thick enough or the rinse is done.
     setStage(index) {
-      if (!stages[index] || index > grid.stage) return false
+      if (!stages[index]) return false
+      if (index > grid.stage) {
+        grid.stage = index
+        grid.marks = undefined
+        worked = false
+      }
       current = index
       tool = stages[index].tool
+      report(true)
+      return true
+    },
+    // Leave the current stage: on to the next one, or out of the wash after the last.
+    next() {
+      if (current < stages.length - 1) return this.setStage(current + 1)
+      grid.stage = stages.length
       report(true)
       return true
     },
@@ -341,6 +433,7 @@ export function createWash({
       volume.refresh()
       puddles.refresh()
       done = false
+      worked = false
       current = 0
       tool = stages[0].tool
       invalidate()
@@ -355,11 +448,11 @@ export function createWash({
       gunCamera.projectionMatrix.premultiply(SQUEEZE)
       gunCamera.projectionMatrixInverse.copy(gunCamera.projectionMatrix).invert()
       camera.updateMatrixWorld()
+      if (enabled) aimAt()
       let moving = poseGun(dt)
       nozzleInWorld()
       let kind
       if (spraying) {
-        aimAt()
         kind = tool
         const [radius, strength] = reachOf[tool]
         // The cone widens with distance and loses force.
@@ -368,30 +461,56 @@ export function createWash({
         if (onCar) {
           const touched = brush(grid, hit, radius * spread, tool, (strength * dt) / spread)
           if (touched) volume.upload(renderer, touched)
+          if (current === grid.stage) worked = true
           if (tool === 'dry') puddles.splash(hit.x, hit.z, 0.5, -0.5 * dt)
           else {
             // Whatever lands on the body runs down, drips off and collects underneath, and it
             // takes the dirt it loosened with it.
             const muddy = Math.min(1, (touched?.removed ?? 0) / (9000 * dt + 1))
             murk = Math.max(muddy, murk * Math.exp(-dt * 2.5))
-            drops += dt * (tool === 'water' ? 70 : 22)
-            while (drops >= 1) {
-              drops--
-              spray.drip(hit, tool === 'water' ? murk : 0)
-            }
-            puddles.splash(hit.x, hit.z, 0.42, 1.5 * dt, tool === 'water' ? murk : 0)
+            if (tool === 'water') {
+              drops += dt * 70
+              while (drops >= 1) {
+                drops--
+                spray.drip(hit, murk)
+              }
+              // Rinsed lather goes down with the water.
+              const suds = Math.min(1, (touched?.rinsed ?? 0) / (9000 * dt + 1)) * 1.4 * dt
+              puddles.splash(hit.x, hit.z, 0.42, 1.5 * dt, murk, suds)
+            } else puddles.splash(hit.x, hit.z, 0.42, 0.3 * dt, 0, 0.02 * dt)
           }
         } else if (hit.y < 0.05) {
-          puddles.splash(
-            hit.x,
-            hit.z,
-            tool === 'dry' ? 0.5 : 0.32,
-            (tool === 'dry' ? -1.6 : 2.2) * dt,
-          )
+          if (tool === 'foam') puddles.splash(hit.x, hit.z, 0.34, 0.5 * dt, 0, 1.5 * dt)
+          else
+            puddles.splash(
+              hit.x,
+              hit.z,
+              tool === 'dry' ? 0.5 : 0.32,
+              (tool === 'dry' ? -1.6 : 2.2) * dt,
+            )
         }
         report(false)
         moving = true
       }
+      // Lather is heavy enough to slide. It creeps down the panels and lets go at the sills.
+      sagOwed += dt
+      if (sagOwed >= 0.3 && (grid.lathered || creeping)) {
+        sagOwed = 0
+        const slid = sag(grid)
+        creeping = Boolean(slid)
+        if (slid) {
+          volume.upload(renderer, slid)
+          const { drips } = slid
+          for (let i = 0; i < drips.length; i += 4)
+            puddles.splash(drips[i], drips[i + 2], 0.09, 0.003, 0, drips[i + 3] / 2200)
+          for (let n = Math.min(7, drips.length / 4); n > 0; n--) {
+            const i = Math.floor((Math.random() * drips.length) / 4) * 4
+            spray.clump(drips[i], drips[i + 1], drips[i + 2])
+          }
+          report(false)
+        }
+      }
+      if (creeping) moving = true
       spray.update(dt, nozzle, hit, kind)
       if (puddles.flow(dt)) moving = true
       reportAim(spraying)

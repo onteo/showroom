@@ -49,7 +49,9 @@ export function createSpray() {
         if(d>1.)discard;
         // A soft core with a brighter rim reads as a droplet catching the room light.
         float body=(1.-d)*(1.-d);
-        gl_FragColor=vec4(light*mix(vec3(.75+.5*d),vec3(.3,.21,.13),mud),fade*body);
+        // A negative tint marks a clump of lather: flat white and nearly opaque.
+        vec3 drop=mud<0.?vec3(.94,.96,1.):mix(vec3(.75+.5*d),vec3(.3,.21,.13),mud);
+        gl_FragColor=vec4(light*drop,fade*(mud<0.?smoothstep(1.,.55,d):body));
       }`,
   })
   const points = new T.Points(geometry, material)
@@ -100,6 +102,21 @@ export function createSpray() {
   return {
     points,
     // Water running off the body: a drop that falls from where the jet landed.
+    // A clump of lather letting go of the body. It is light, so it sinks slowly.
+    clump(x, y, z) {
+      const i = cursor
+      cursor = (cursor + 1) % LIMIT
+      position[i * 3] = x
+      position[i * 3 + 1] = y
+      position[i * 3 + 2] = z
+      velocity[i * 3] = velocity[i * 3 + 2] = 0
+      velocity[i * 3 + 1] = -0.05
+      state[i * 4] = state[i * 4 + 1] = 4
+      state[i * 4 + 2] = 0.028 + 0.03 * Math.random()
+      state[i * 4 + 3] = 0.95
+      tint[i] = -1
+      reach[i] = -4
+    },
     drip(from, muddy) {
       const i = cursor
       cursor = (cursor + 1) % LIMIT
@@ -161,6 +178,12 @@ export function createSpray() {
             state[i * 4 + 2] *= 1.5 + 1.3 * Math.random()
             state[i * 4 + 3] *= 0.13
             reach[i] = -1
+          }
+        } else if (reach[i] < -3.5) {
+          velocity[o + 1] = Math.max(-0.85, velocity[o + 1] - 2.2 * dt)
+          if (position[o + 1] < 0.015) {
+            state[i * 4] = 0
+            continue
           }
         } else if (reach[i] < -2.5) {
           velocity[o + 1] -= 9.8 * dt

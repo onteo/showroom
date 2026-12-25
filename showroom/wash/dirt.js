@@ -200,6 +200,7 @@ export function soil(grid) {
   grid.soaped = 0
   grid.marks = undefined
   grid.stage = 0
+  grid.lathered = false
   grid.floor?.fill(0)
 }
 
@@ -275,8 +276,9 @@ export function brush(grid, point, radius, tool, amount) {
   const z0 = Math.max(0, Math.floor(cz - r)),
     z1 = Math.min(nz - 1, Math.ceil(cz + r))
   if (x0 > x1 || y0 > y1 || z0 > z1) return
-  // Dirt taken off in this call, so the caller can colour the run-off.
-  let removed = 0
+  // Dirt and lather taken off in this call, so the caller can colour the run-off.
+  let removed = 0,
+    rinsed = 0
   for (let k = z0; k <= z1; k++)
     for (let j = y0; j <= y1; j++)
       for (let i = x0; i <= x1; i++) {
@@ -300,10 +302,13 @@ export function brush(grid, point, radius, tool, amount) {
           // A steady pass clears a panel. A quick swipe only thins the dirt.
           set(DIRT, Math.max(floor, before - strength * (soaped ? 4.6 : 3.4)))
           removed += before - data[o + DIRT]
-          set(FOAM, data[o + FOAM] - strength * 5.5)
+          const lather = data[o + FOAM]
+          set(FOAM, lather - strength * 5.5)
+          rinsed += lather - data[o + FOAM]
           set(WET, 255)
         } else if (tool === 'foam') {
           set(FOAM, data[o + FOAM] + strength * 4.6)
+          grid.lathered = true
           set(WET, 255)
           // A light mist of foam loosens nothing. The film lifts only under real lather.
           if (data[o + FOAM] >= 70 && !data[o + SOAPED]) {
@@ -315,7 +320,105 @@ export function brush(grid, point, radius, tool, amount) {
           set(WET, data[o + WET] - strength * 5)
         }
       }
-  return { x0, y0, z0, x1, y1, z1, removed }
+  return { x0, y0, z0, x1, y1, z1, removed, rinsed }
+}
+
+// Where the lather in each voxel goes next: the voxel below, a lower neighbour, the floor (-1)
+// or nowhere (-2), as on a flat roof. Listed from the sills up so one step moves foam one voxel.
+function drainage(grid) {
+  const { nx, ny, nz, region, occupied } = grid
+  const cells = [],
+    falls = []
+  const layer = nx * ny
+  for (let j = 0; j < ny; j++)
+    for (let k = 0; k < nz; k++)
+      for (let i = 0; i < nx; i++) {
+        const c = i + nx * (j + ny * k)
+        if (!region[c]) continue
+        let to = -2
+        if (j > 0 && region[c - nx]) to = c - nx
+        else {
+          let open = true
+          for (let y = j - 1; y >= 0 && open; y--) if (occupied[c - nx * (j - y)]) open = false
+          if (open) to = -1
+          else if (j > 0) {
+            const sides = [c - nx - 1, c - nx + 1, c - nx - layer, c - nx + layer]
+            const first = (i * 7 + k * 13 + j) & 3
+            for (let n = 0; n < 4; n++) {
+              const side = sides[(first + n) & 3]
+              if (i > 0 && i < nx - 1 && k > 0 && k < nz - 1 && region[side]) {
+                to = side
+                break
+              }
+            }
+          }
+        }
+        cells.push(c)
+        falls.push(to)
+      }
+  return { cells: Int32Array.from(cells), falls: Int32Array.from(falls) }
+}
+
+/**
+ * Let the lather creep down one step. Returns the changed voxel box and the places where foam
+ * left the body, as x, z, amount triples, or undefined when no foam moved.
+ */
+export function sag(grid) {
+  if (!grid.lathered) return
+  const { nx, ny, min, h, data, shell, sums } = grid
+  const { cells, falls } = (grid.drains ??= drainage(grid))
+  let x0 = Infinity,
+    y0 = Infinity,
+    z0 = Infinity,
+    x1 = -1,
+    y1 = -1,
+    z1 = -1,
+    any = false
+  const drips = []
+  for (let n = 0; n < cells.length; n++) {
+    const c = cells[n],
+      o = c * 4 + FOAM
+    const foam = data[o]
+    if (foam < 1) continue
+    any = true
+    const to = falls[n]
+    // A thin film clings. Only lather thick enough to see has the weight to slide.
+    if (foam <= 24 || to === -2) continue
+    let moved = Math.max(1, Math.round(foam * 0.011))
+    if (to >= 0) {
+      moved = Math.min(moved, 255 - data[to * 4 + FOAM])
+      if (moved <= 0) continue
+      data[to * 4 + FOAM] += moved
+      if (shell[to]) sums[FOAM] += moved
+      if (data[to * 4 + FOAM] >= 70 && !data[to * 4 + SOAPED]) {
+        data[to * 4 + SOAPED] = 255
+        if (shell[to]) grid.soaped++
+      }
+    }
+    data[o] -= moved
+    if (shell[c]) sums[FOAM] -= moved
+    const i = c % nx,
+      j = Math.floor(c / nx) % ny,
+      k = Math.floor(c / (nx * ny))
+    if (to === -1) drips.push(min.x + (i + 0.5) * h, min.y + j * h, min.z + (k + 0.5) * h, moved)
+    if (i < x0) x0 = i
+    if (i > x1) x1 = i
+    if (j - 1 < y0) y0 = j - 1
+    if (j > y1) y1 = j
+    if (k - 1 < z0) z0 = k - 1
+    if (k + 1 > z1) z1 = k + 1
+  }
+  grid.lathered = any
+  if (x1 < 0) return
+  return {
+    x0: Math.max(0, x0 - 1),
+    y0: Math.max(0, y0),
+    z0: Math.max(0, z0),
+    x1: Math.min(nx - 1, x1 + 1),
+    y1,
+    z1: Math.min(grid.nz - 1, z1),
+    drips,
+  }
 }
 
 export function progress(grid) {
@@ -508,15 +611,15 @@ export function createVolume(grid) {
 export const FLOOR_SPAN = 14
 const FLOOR_SIZE = 256
 export function createPuddles(grid) {
-  // Two values per cell, 0 to 255: depth of water, and how much mud is in it. They are kept as
-  // floats because a single frame adds far less than one byte.
+  // Per cell, 0 to 255: depth of water, how much mud is in it, and foam lying on top. They are
+  // kept as floats because a single frame adds far less than one byte.
   const n = FLOOR_SIZE,
-    row = n * 2
-  if (grid.floor?.length !== n * n * 2) grid.floor = new Float32Array(n * n * 2)
+    row = n * 4
+  if (grid.floor?.length !== n * n * 4) grid.floor = new Float32Array(n * n * 4)
   const pool = grid.floor
   const next = new Float32Array(pool.length)
   const bytes = new Uint8Array(pool.length)
-  const texture = new T.DataTexture(bytes, n, n, T.RGFormat)
+  const texture = new T.DataTexture(bytes, n, n, T.RGBAFormat)
   texture.minFilter = texture.magFilter = T.LinearFilter
   texture.unpackAlignment = 1
   function publish() {
@@ -529,8 +632,9 @@ export function createPuddles(grid) {
     owed = 0
   return {
     texture,
-    // amount is signed. The dryer passes a negative value. mud is 0 to 1.
-    splash(x, z, radius, amount, mud = 0) {
+    // amount is signed. The dryer passes a negative value. mud is 0 to 1. foam is how much
+    // lather arrives with the water, in the same unit as amount.
+    splash(x, z, radius, amount, mud = 0, foam = 0) {
       const scale = n / FLOOR_SPAN
       const cx = (x / FLOOR_SPAN + 0.5) * n,
         cy = (z / FLOOR_SPAN + 0.5) * n,
@@ -543,12 +647,17 @@ export function createPuddles(grid) {
         for (let i = x0; i <= x1; i++) {
           const q = ((i + 0.5 - cx) ** 2 + (j + 0.5 - cy) ** 2) / (r * r)
           if (q >= 1) continue
-          const c = (i + n * j) * 2
+          const c = (i + n * j) * 4
           const gain = amount * (1 - q) * 255
           pool[c] = Math.max(0, Math.min(255, pool[c] + gain))
           // Dirty run-off stains the puddle. Mud can never exceed the water that carries it.
           if (gain > 0) pool[c + 1] += mud * gain
           pool[c + 1] = Math.max(0, Math.min(pool[c], pool[c + 1]))
+          // Clean water and air break the suds up. Fresh lather piles on.
+          pool[c + 2] = Math.max(
+            0,
+            Math.min(255, pool[c + 2] + (foam ? foam * (1 - q) * 255 : -Math.abs(gain) * 0.9)),
+          )
         }
       lively = 5
     },
@@ -563,13 +672,15 @@ export function createPuddles(grid) {
       const half = n / 2
       for (let j = 1; j < n - 1; j++)
         for (let i = 1; i < n - 1; i++) {
-          const c = (i + n * j) * 2
+          const c = (i + n * j) * 4
           const depth = pool[c]
           if (depth < 1) continue
           // Shallow water clings to the slab. Only what stands above the film can move.
           const loose = Math.max(0, depth - 26) * 0.2
           if (loose <= 0) continue
-          const muddy = pool[c + 1] / depth
+          const muddy = pool[c + 1] / depth,
+            // Suds ride on the water but drag behind it.
+            sudsy = (pool[c + 2] / depth) * 0.25
           // Most of it levels into the four neighbours. The rest runs outwards, as it would
           // on a floor that falls away from the wash bay.
           const dx = i + 0.5 - half,
@@ -582,7 +693,7 @@ export function createPuddles(grid) {
             0.25 * (1 - out) + out * Math.max(0, dz / length) * 0.7,
             0.25 * (1 - out) + out * Math.max(0, -dz / length) * 0.7,
           ]
-          const target = [c + 2, c - 2, c + row, c - row]
+          const target = [c + 4, c - 4, c + row, c - row]
           let moved = 0
           for (let k = 0; k < 4; k++) {
             // Water only runs downhill, towards a shallower cell.
@@ -590,10 +701,12 @@ export function createPuddles(grid) {
             if (amount <= 0) continue
             next[target[k]] += amount
             next[target[k] + 1] += amount * muddy
+            next[target[k] + 2] += amount * sudsy
             moved += amount
           }
           next[c] -= moved
           next[c + 1] -= moved * muddy
+          next[c + 2] -= moved * sudsy
         }
       for (let i = 0; i < pool.length; i++) pool[i] = Math.min(255, Math.max(0, next[i]))
       publish()
