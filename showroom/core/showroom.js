@@ -223,6 +223,7 @@ export function createShowroom(
     // mirrors at the centre sample and reuse them for the subpixel offsets.
     if (dirty) sample = 0
     if (sample < sampleCount) {
+      wash?.leanIn()
       if (sample === 0 && mirrors) lighting.drawMirrors(mirrors, camera)
       lighting.beginSample(sample)
       render(
@@ -236,6 +237,7 @@ export function createShowroom(
         effects.aces,
       )
       dirty = false
+      wash?.leanOut()
     }
   }
   // Stop callbacks first so a late frame cannot access a released GPU target.

@@ -139,6 +139,9 @@ export function createWash({
     washMatrix: { value: new T.Matrix4() },
     washOn: { value: 1 },
   })
+  uniforms.washFlow ??= { value: new T.Vector4() }
+  uniforms.washTime ??= { value: 0 }
+  uniforms.washFlow.value.w = 0
   uniforms.washMap.value = volume.texture
   uniforms.washMatrix.value.copy(volume.matrix)
   uniforms.washOn.value = 1
@@ -200,6 +203,30 @@ export function createWash({
     hit = new T.Vector3(),
     nozzle = new T.Vector3(),
     ground = new T.Plane(new T.Vector3(0, 1, 0), 0)
+  // The washer's body counters the arm: swing the gun left and the head drifts right.
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const lean = new T.Vector3(),
+    held = { position: new T.Vector3(), quaternion: new T.Quaternion() },
+    shift = new T.Vector3()
+  let leaning = false
+  function leanIn() {
+    if (leaning || !enabled || calm) return
+    leaning = true
+    held.position.copy(camera.position)
+    held.quaternion.copy(camera.quaternion)
+    camera.position
+      .addScaledVector(shift.setFromMatrixColumn(camera.matrixWorld, 0), lean.x)
+      .addScaledVector(shift.setFromMatrixColumn(camera.matrixWorld, 1), lean.y)
+    camera.rotateZ(lean.z)
+    camera.updateMatrixWorld()
+  }
+  function leanOut() {
+    if (!leaning) return
+    leaning = false
+    camera.position.copy(held.position)
+    camera.quaternion.copy(held.quaternion)
+    camera.updateMatrixWorld()
+  }
   let onCar = false,
     // How dirty the current run-off is, and drips owed to the next frame.
     murk = 0,
@@ -209,6 +236,8 @@ export function createWash({
     // Whether the player has used the tool of the current stage. A stage with nothing left
     // to do must not close itself the moment it is opened.
     worked = false,
+    // How hard water is running down the body under the jet, 0 to 1.
+    flowing = 0,
     sagOwed = 0,
     creeping = false,
     recoil = 0,
@@ -449,6 +478,14 @@ export function createWash({
       gunCamera.projectionMatrix.premultiply(SQUEEZE)
       gunCamera.projectionMatrixInverse.copy(gunCamera.projectionMatrix).invert()
       camera.updateMatrixWorld()
+      // Ease the head towards the side opposite the gun. Aim through the leaned camera so
+      // the jet lands where the picture shows it.
+      const ease = 1 - Math.exp(-dt * 3.2)
+      const before = lean.z
+      lean.x += ((seen ? -pointer.x * 0.085 : 0) - lean.x) * ease
+      lean.y += ((seen ? -pointer.y * 0.03 : 0) - lean.y) * ease
+      lean.z += ((seen ? -pointer.x * 0.008 : 0) - lean.z) * ease
+      leanIn()
       if (enabled) aimAt()
       let moving = poseGun(dt)
       nozzleInWorld()
@@ -512,11 +549,24 @@ export function createWash({
         }
       }
       if (creeping) moving = true
+      const pouring = spraying && onCar && tool === 'water'
+      flowing = T.MathUtils.damp(flowing, pouring ? 1 : 0, pouring ? 6 : 1.4, dt)
+      if (pouring) uniforms.washFlow.value.set(hit.x, hit.y, hit.z, flowing)
+      else uniforms.washFlow.value.w = flowing < 0.01 ? 0 : flowing
+      if (uniforms.washFlow.value.w > 0) {
+        uniforms.washTime.value = (uniforms.washTime.value + dt) % 600
+        moving = true
+      }
       spray.update(dt, nozzle, hit, kind)
       if (puddles.flow(dt)) moving = true
       reportAim(spraying)
-      return moving || spray.active
+      leanOut()
+      return moving || spray.active || Math.abs(lean.z - before) > 0.00002
     },
+    // Lean the camera for the frame about to be drawn, and straighten it again afterwards
+    // so the orbit controls never see the offset.
+    leanIn,
+    leanOut,
     // Draw into the bound scene target after the car and the room.
     draw(scene, night) {
       const clear = renderer.autoClear

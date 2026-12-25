@@ -328,8 +328,10 @@ export function brush(grid, point, radius, tool, amount) {
 function drainage(grid) {
   const { nx, ny, nz, region, occupied } = grid
   const cells = [],
-    falls = []
-  const layer = nx * ny
+    falls = [],
+    lanes = []
+  const layer = nx * ny,
+    { h } = grid
   for (let j = 0; j < ny; j++)
     for (let k = 0; k < nz; k++)
       for (let i = 0; i < nx; i++) {
@@ -355,8 +357,15 @@ function drainage(grid) {
         }
         cells.push(c)
         falls.push(to)
+        // Lather finds lanes down a panel. Some strips run several times faster than others.
+        const lane = valueNoise(i * h * 9, 0, k * h * 9)
+        lanes.push(0.25 + 2.2 * lane * lane)
       }
-  return { cells: Int32Array.from(cells), falls: Int32Array.from(falls) }
+  return {
+    cells: Int32Array.from(cells),
+    falls: Int32Array.from(falls),
+    lanes: Float32Array.from(lanes),
+  }
 }
 
 /**
@@ -366,7 +375,7 @@ function drainage(grid) {
 export function sag(grid) {
   if (!grid.lathered) return
   const { nx, ny, min, h, data, shell, sums } = grid
-  const { cells, falls } = (grid.drains ??= drainage(grid))
+  const { cells, falls, lanes } = (grid.drains ??= drainage(grid))
   let x0 = Infinity,
     y0 = Infinity,
     z0 = Infinity,
@@ -382,9 +391,12 @@ export function sag(grid) {
     if (foam < 1) continue
     any = true
     const to = falls[n]
-    // A thin film clings. Only lather thick enough to see has the weight to slide.
-    if (foam <= 24 || to === -2) continue
-    let moved = Math.max(1, Math.round(foam * 0.011))
+    if (to === -2) continue
+    // Weight drives the slide, so a heavy clump outruns the coat under it and a thin film
+    // clings where it is. That is what breaks a sheet of lather into tongues and blobs.
+    const load = foam / 255
+    let moved = Math.round(lanes[n] * (foam * 0.004 + load * load * load * 22))
+    if (moved < 1) continue
     if (to >= 0) {
       moved = Math.min(moved, 255 - data[to * 4 + FOAM])
       if (moved <= 0) continue
@@ -440,6 +452,8 @@ const noise = `
   uniform highp sampler3D washMap;
   uniform mat4 washMatrix;
   uniform float washOn;
+  uniform vec4 washFlow;
+  uniform float washTime;
   varying vec3 washPoint;
   float washHash(vec3 p){
     p=fract(p*.3183099+.1);
@@ -504,6 +518,19 @@ const surface = `
     normal=normalize(normal+washBead);
     diffuseColor.rgb*=1.-.22*wet*(1.-metalnessFactor);
     roughnessFactor=mix(roughnessFactor,min(roughnessFactor,.07),wet*(1.-.75*washCover));
+
+    // Under the jet the water sheets down the panel and breaks into running streaks.
+    if(washFlow.w>0.){
+      vec3 away=washPoint-washFlow.xyz;
+      float reach=smoothstep(.6,.12,length(away.xz))*smoothstep(.22,-.04,away.y)*smoothstep(-1.2,-.25,away.y);
+      float lane=washNoise(vec3(washPoint.x*46.,2.,washPoint.z*46.));
+      float run=washNoise(vec3(washPoint.x*46.,washPoint.y*6.+washTime*4.5,washPoint.z*46.));
+      float streak=smoothstep(.5,.74,lane*.55+run*.6)*reach*washFlow.w*wet;
+      normal=normalize(normal+mat3(viewMatrix)*vec3(lane-.5,0.,run-.5)*streak*1.5);
+      roughnessFactor=mix(roughnessFactor,.03,streak);
+      diffuseColor.rgb*=1.-.1*streak;
+      washBead+=mat3(viewMatrix)*vec3(lane-.5,0.,run-.5)*streak*1.5;
+    }
   }
 `
 
