@@ -228,9 +228,6 @@ export function createWash({
     new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      // The jet ends at the first surface under the pointer, so nothing stands in front of
-      // it. Testing depth would only let the panel it lands on slice the ribbon in half.
-      depthTest: false,
       side: T.DoubleSide,
       uniforms: {
         // The stream as sixteen points from the nozzle to where the water lands, how far
@@ -257,7 +254,12 @@ export function createWash({
           vec3 side=normalize(cross(axis,normalize(cameraPosition-p)));
           p+=side*position.x*mix(shape.x,shape.y,pow(along,.85));
           at=vec2(position.x,along);
-          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+          // Test depth as if the stream were a little nearer. That keeps the panel it lands on
+          // from slicing the ribbon, while a car in front of the stream still hides it.
+          vec4 seen=viewMatrix*vec4(p,1.);
+          gl_Position=projectionMatrix*seen;
+          vec4 nearer=projectionMatrix*vec4(seen.xyz*.93,1.);
+          gl_Position.z=nearer.z/nearer.w*gl_Position.w;
         }`,
       fragmentShader:
         streamNoise +
@@ -290,7 +292,6 @@ export function createWash({
     new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      depthTest: false,
       uniforms: {
         tint: beam.material.uniforms.tint,
         light: { value: 1 },
@@ -326,7 +327,9 @@ export function createWash({
     reachTo = new T.Vector3(),
     // Where the water in flight comes down, which trails the pointer while the gun swings.
     land = new T.Vector3(),
-    trail = []
+    aimDir = new T.Vector3(),
+    lagDir = new T.Vector3(0, 0, -1),
+    bend = new T.Vector3()
   let clock = 0,
     sprayStart = 0
 
@@ -671,60 +674,45 @@ export function createWash({
       if (enabled) aimAt()
       let moving = poseGun(dt)
       nozzleInWorld()
-      // Water takes time to arrive. Remember where the gun has pointed, and draw the stream
-      // as the water that is still in the air: each bit keeps the heading it left with, at
-      // the speed of the stream, until it reaches what it was aimed at. So the stream bends
-      // when the gun swings, and when the aim jumps from the car to the far wall the old
-      // water still finishes its flight to the car while the new water heads out.
+      // Water takes time to arrive, so the far end of the stream trails the gun. The stream is
+      // one smooth curve: it leaves along the barrel and bends round to where the water is
+      // coming down, a spot that follows the aim with a delay. One curve cannot kink, however
+      // hard the gun is swung or wherever the aim jumps.
       clock += dt
-      const mark =
-        trail.length > 170
-          ? trail.shift()
-          : { n: new T.Vector3(), h: new T.Vector3(), d: new T.Vector3() }
-      mark.t = clock
-      mark.n.copy(nozzle)
-      mark.h.copy(hit)
-      mark.len = mark.d.copy(hit).sub(nozzle).length()
-      mark.d.divideScalar(mark.len || 1)
-      mark.on = onCar
-      trail.push(mark)
+      const range = aimDir.copy(hit).sub(nozzle).length()
+      aimDir.divideScalar(range || 1)
       const speed = speeds[tool]
-      let at = trail.length - 1
-      // Where the water that left the nozzle `age` seconds ago is now.
-      const flown = (age, out) => {
-        while (at > 0 && trail[at].t > clock - age) at--
-        const far = speed * age,
-          // Water aimed past the car loses its drive after six metres and arcs to the floor.
-          droop = trail[at].on ? 0 : Math.max(0, far - 6)
-        out.copy(trail[at].n).addScaledVector(trail[at].d, far)
-        out.y -= 0.07 * droop * droop
-        return trail[at]
+      // The further the water has to fly, the longer the far end takes to catch up.
+      const delay = 0.08 + (0.5 * Math.min(range, 9)) / speed
+      if (spraying) lagDir.lerp(aimDir, 1 - Math.exp(-dt / delay)).normalize()
+      else lagDir.copy(aimDir)
+      // Follow the delayed heading from the nozzle to whatever it meets first.
+      let landOn = trace(grid, nozzle, lagDir, land)
+      if (!landOn) {
+        const floorAt = lagDir.y < -0.001 ? -nozzle.y / lagDir.y : Infinity
+        land.copy(nozzle).addScaledVector(lagDir, Math.min(floorAt, 8))
+        // Past eight metres the stream has spent itself and comes down.
+        if (floorAt > 8) land.y = 0
       }
-      const oldest = spraying ? Math.min(clock - sprayStart, 2.6) : 0
-      let reach = oldest,
-        landOn = false,
-        arrived = false
-      for (let age = 0; age <= oldest; age += 1 / 90) {
-        const from = flown(age, land)
-        if (speed * age >= from.len) {
-          land.copy(from.h)
-          landOn = from.on
-        } else if (age === 0 || land.y > 0) continue
-        else land.y = 0
-        reach = age
-        arrived = true
-        break
-      }
+      const reach = nozzle.distanceTo(land)
+      bend.copy(nozzle).addScaledVector(aimDir, reach * 0.5)
       const path = beam.material.uniforms.path.value
-      at = trail.length - 1
       let span = 0
       for (let q = 0; q < path.length; q++) {
-        flown((reach * q) / (path.length - 1), path[q])
-        if (q === 0) path[0].copy(nozzle)
-        else if (q === path.length - 1 && arrived) path[q].copy(land)
+        const s = q / (path.length - 1),
+          r = 1 - s
+        path[q]
+          .copy(nozzle)
+          .multiplyScalar(r * r)
+          .addScaledVector(bend, 2 * r * s)
+          .addScaledVector(land, s * s)
         if (q) span += path[q].distanceTo(path[q - 1])
       }
-      if (!arrived) land.copy(path[path.length - 1])
+      // A fresh pull of the trigger grows out from the nozzle.
+      const grown = spraying
+        ? Math.min(1, ((clock - sprayStart) * speed) / Math.max(reach, 0.01))
+        : 0
+      const arrived = grown >= 1
       let kind
       if (spraying) {
         kind = tool
@@ -799,14 +787,14 @@ export function createWash({
       }
       const landed = arrived && landOn && tool !== 'dry'
       if (landed) facing(grid, land, surface)
-      spray.update(dt, nozzle, hit, kind, landed ? surface : undefined)
+      spray.update(dt, nozzle, land, kind, landed ? surface : undefined)
       beam.visible = spraying && tool !== 'dry'
       burst.visible = beam.visible && arrived
       if (beam.visible) {
         const [radius] = reachOf[tool]
         const wide = radius * T.MathUtils.clamp(0.75 + nozzle.distanceTo(land) * 0.13, 0.8, 1.7)
         const look = beam.material.uniforms
-        look.grow.value = 1
+        look.grow.value = grown
         look.span.value = span
         if (tool === 'foam') {
           look.shape.value.set(0.012, wide * 0.85, 0.92, 6)
@@ -816,9 +804,10 @@ export function createWash({
           look.tint.value.setRGB(0.9, 0.95, 1)
         }
         look.time.value = (look.time.value + dt) % 100
-        // Keep the crown just in front of the panel so the car does not cut it in half.
+        // Keep the crown in front of the panel it bursts on, so the car does not cut it in
+        // half, but let a car that stands in front of the landing spot hide it.
         reachTo.copy(camera.position).sub(land).normalize()
-        burst.position.copy(land).addScaledVector(reachTo, 0.05)
+        burst.position.copy(land).addScaledVector(reachTo, 0.07 * camera.position.distanceTo(land))
         burst.quaternion.copy(camera.quaternion)
         burst.scale.setScalar(wide * (tool === 'foam' ? 1.5 : 1.9))
         burst.material.uniforms.time.value = look.time.value
