@@ -2,11 +2,11 @@
 // each one turns into mist where the jet meets the car or the floor.
 import * as T from 'three'
 
-const LIMIT = 1400
+const LIMIT = 2200
 const kinds = {
   // Speed in m/s, cone half-angle in radians, point size in metres, opacity, emission per second.
   water: { speed: 19, cone: 0.024, size: 0.017, alpha: 0.4, rate: 380, splash: 1 },
-  foam: { speed: 9, cone: 0.07, size: 0.05, alpha: 0.6, rate: 380, splash: 0.45 },
+  foam: { speed: 9, cone: 0.075, size: 0.017, alpha: 0.85, rate: 620, splash: 0.5 },
   dry: { speed: 22, cone: 0.06, size: 0.07, alpha: 0.05, rate: 260, splash: 0 },
 }
 
@@ -38,7 +38,8 @@ export function createSpray() {
         gl_Position=projectionMatrix*mv;
         float life=clamp(state.x/max(state.y,.0001),0.,1.);
         fade=state.w*smoothstep(0.,.25,life)*smoothstep(1.,.8,life);
-        gl_PointSize=state.x>0.?clamp(state.z*scale/max(.05,-mv.z),1.,420.):0.;
+        // A droplet leaves the nozzle as a speck and opens up as it flies.
+        gl_PointSize=state.x>0.?clamp(state.z*mix(1.,.3,life*life)*scale/max(.05,-mv.z),1.,tint<0.?46.:420.):0.;
       }`,
     fragmentShader: `
       uniform vec3 light;
@@ -49,9 +50,18 @@ export function createSpray() {
         if(d>1.)discard;
         // A soft core with a brighter rim reads as a droplet catching the room light.
         float body=(1.-d)*(1.-d);
-        // A negative tint marks a clump of lather: flat white and nearly opaque.
-        vec3 drop=mud<0.?vec3(.94,.96,1.):mix(vec3(.75+.5*d),vec3(.3,.21,.13),mud);
-        gl_FragColor=vec4(light*drop,fade*(mud<0.?smoothstep(1.,.55,d):body));
+        if(mud<-1.5){
+          // A soap bubble: a clear film with a bright rim, a window glint and a hint of colour.
+          float rim=smoothstep(.55,.95,d)*smoothstep(1.,.9,d);
+          float glint=smoothstep(.06,0.,length(p-vec2(-.17,-.19)))+.5*smoothstep(.04,0.,length(p-vec2(.2,.22)));
+          vec3 film=.75+.25*cos(6.283*(d*1.4+vec3(0.,.33,.67)));
+          gl_FragColor=vec4(light*mix(film,vec3(1.),glint),fade*clamp(rim*.75+glint+.07,0.,1.));
+          return;
+        }
+        // A tint of minus one marks lather: a white fleck, shaded so it reads as a round blob.
+        vec3 suds=vec3(.97,.98,1.)*(1.-.28*smoothstep(-.3,.5,p.y)*d);
+        vec3 drop=mud<0.?suds:mix(vec3(.75+.5*d),vec3(.3,.21,.13),mud);
+        gl_FragColor=vec4(light*drop,fade*(mud<0.?smoothstep(1.,.7,d):body));
       }`,
   })
   const points = new T.Points(geometry, material)
@@ -92,12 +102,14 @@ export function createSpray() {
     velocity[i * 3 + 2] = dir.z * speed
     const life = distance / speed + 0.02
     state[i * 4] = state[i * 4 + 1] = life
-    state[i * 4 + 2] = k.size * (0.7 + 0.6 * Math.random())
+    // Lather leaves the cannon as flecks of every size, most of them small.
+    const fleck = kind === 'foam' ? 0.45 + 1.9 * Math.random() ** 3 : 0.7 + 0.6 * Math.random()
+    state[i * 4 + 2] = k.size * fleck
     state[i * 4 + 3] = k.alpha
     reach[i] = distance
     // Remember how lively the impact should be. Zero means the particle just ends.
     splash[i] = k.splash
-    tint[i] = 0
+    tint[i] = kind === 'foam' ? -1 : 0
   }
   return {
     points,
@@ -157,6 +169,19 @@ export function createSpray() {
               state[i * 4] = 0
               continue
             }
+            if (tint[i] < 0 && Math.random() < 0.07) {
+              // Now and then a bubble breaks free and drifts off before it bursts.
+              velocity[o] = (Math.random() - 0.5) * 1.6 + (surface ? surface.x * 0.7 : 0)
+              velocity[o + 1] = 0.3 + 0.9 * Math.random()
+              velocity[o + 2] = (Math.random() - 0.5) * 1.6 + (surface ? surface.z * 0.7 : 0)
+              const life = 1.2 + 2.2 * Math.random()
+              state[i * 4] = state[i * 4 + 1] = life
+              state[i * 4 + 2] = 0.018 + 0.04 * Math.random() ** 2
+              state[i * 4 + 3] = 0.9
+              tint[i] = -2
+              reach[i] = -5
+              continue
+            }
             if (surface && Math.random() < 0.62 * splash[i]) {
               // Most of the water cannot bounce back. It is turned aside and shoots out
               // along the panel in a flat fan.
@@ -202,6 +227,12 @@ export function createSpray() {
             state[i * 4 + 3] *= 0.13
             reach[i] = -1
           }
+        } else if (reach[i] < -4.5) {
+          // A bubble loses its push at once, then wanders and sinks very slowly.
+          const drag = Math.exp(-2.6 * dt)
+          velocity[o] = velocity[o] * drag + (Math.random() - 0.5) * 0.6 * dt
+          velocity[o + 1] = velocity[o + 1] * drag - 0.22 * dt
+          velocity[o + 2] = velocity[o + 2] * drag + (Math.random() - 0.5) * 0.6 * dt
         } else if (reach[i] < -3.5) {
           velocity[o + 1] = Math.max(-0.85, velocity[o + 1] - 2.2 * dt)
           if (position[o + 1] < 0.015) {

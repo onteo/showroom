@@ -200,6 +200,7 @@ export function createWash({
   })
   uniforms.washFlow ??= { value: new T.Vector4() }
   uniforms.washTime ??= { value: 0 }
+  uniforms.washSlide ??= { value: 0 }
   uniforms.washFlow.value.w = 0
   uniforms.washMap.value = volume.texture
   uniforms.washMatrix.value.copy(volume.matrix)
@@ -227,6 +228,9 @@ export function createWash({
     new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
+      // The jet ends at the first surface under the pointer, so nothing stands in front of
+      // it. Testing depth would only let the panel it lands on slice the ribbon in half.
+      depthTest: false,
       side: T.DoubleSide,
       uniforms: {
         from: { value: new T.Vector3() },
@@ -283,6 +287,7 @@ export function createWash({
     new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
+      depthTest: false,
       uniforms: {
         tint: beam.material.uniforms.tint,
         light: { value: 1 },
@@ -700,7 +705,7 @@ export function createWash({
       }
       // Lather is heavy enough to slide. It creeps down the panels and lets go at the sills.
       sagOwed += dt
-      if (sagOwed >= 0.3 && (grid.lathered || creeping)) {
+      if (sagOwed >= 0.2 && (grid.lathered || creeping)) {
         sagOwed = 0
         const slid = sag(grid)
         creeping = Boolean(slid)
@@ -716,7 +721,11 @@ export function createWash({
           report(false)
         }
       }
-      if (creeping) moving = true
+      if (creeping) {
+        // The texture of the lather drifts down with it, so the slide reads as a flow.
+        uniforms.washSlide.value = (uniforms.washSlide.value + dt) % 900
+        moving = true
+      }
       const pouring = spraying && onCar && tool === 'water'
       flowing = T.MathUtils.damp(flowing, pouring ? 1 : 0, pouring ? 6 : 1.4, dt)
       if (pouring) uniforms.washFlow.value.set(hit.x, hit.y, hit.z, flowing)
@@ -745,7 +754,7 @@ export function createWash({
         look.time.value = (look.time.value + dt) % 100
         // Keep the crown just in front of the panel so the car does not cut it in half.
         reachTo.copy(camera.position).sub(hit).normalize()
-        burst.position.copy(hit).addScaledVector(reachTo, 0.12)
+        burst.position.copy(hit).addScaledVector(reachTo, 0.05)
         burst.quaternion.copy(camera.quaternion)
         burst.scale.setScalar(wide * (tool === 'foam' ? 1.5 : 1.9))
         burst.material.uniforms.time.value = look.time.value

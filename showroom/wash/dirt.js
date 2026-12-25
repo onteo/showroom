@@ -389,14 +389,57 @@ function drainage(grid) {
     lanes = []
   const layer = nx * ny,
     { h } = grid
+  // Height of the car's upper surface in every column, or -1 beside the car.
+  const top = new Int16Array(nx * nz).fill(-1)
+  for (let k = 0; k < nz; k++)
+    for (let i = 0; i < nx; i++)
+      for (let j = ny - 1; j >= 0; j--)
+        if (occupied[i + nx * (j + ny * k)]) {
+          top[i + nx * k] = j
+          break
+        }
   for (let j = 0; j < ny; j++)
     for (let k = 0; k < nz; k++)
       for (let i = 0; i < nx; i++) {
         const c = i + nx * (j + ny * k)
         if (!region[c]) continue
-        let to = -2
-        if (j > 0 && region[c - nx]) to = c - nx
-        else {
+        const below = j > 0 && region[c - nx] ? c - nx : -2
+        let to = below
+        const here = top[i + nx * k]
+        if (j >= here - 2) {
+          // Part of the skin on top of the car, as on a windscreen, a bonnet or a roof. The
+          // lather follows the steepest way down that surface and keeps its depth in it,
+          // so the layer you can see is the one that moves.
+          let low = here,
+            di = 0,
+            dk = 0
+          for (let b = -1; b <= 1; b++)
+            for (let a = -1; a <= 1; a++) {
+              const x = i + a,
+                z = k + b
+              if ((!a && !b) || x < 0 || z < 0 || x >= nx || z >= nz) continue
+              if (top[x + nx * z] < low) {
+                low = top[x + nx * z]
+                di = a
+                dk = b
+              }
+            }
+          const fall = here - low,
+            beside = i + di + nx * ny * (k + dk)
+          if (fall > 0 && fall <= 3 && low >= 0) {
+            const along = beside + nx * (j - fall)
+            to = j - fall >= 0 && region[along] ? along : beside + nx * low
+          } else if (fall > 3 && below < 0) {
+            // Over an edge with nothing underneath: on to whatever lies below, or the floor.
+            to = low < 0 ? -1 : beside + nx * low
+          } else if (fall === 0) {
+            // Dead level, as on a roof: spread towards the nearer edge of the car.
+            const sx = i >= nx / 2 ? 1 : -1,
+              sz = k >= nz / 2 ? 1 : -1
+            if (i + sx >= 0 && i + sx < nx && region[c + sx]) to = c + sx
+            else if (k + sz >= 0 && k + sz < nz && region[c + sz * layer]) to = c + sz * layer
+          }
+        } else if (below < 0) {
           let open = true
           for (let y = j - 1; y >= 0 && open; y--) if (occupied[c - nx * (j - y)]) open = false
           if (open) to = -1
@@ -450,9 +493,10 @@ export function sag(grid) {
     const to = falls[n]
     if (to === -2) continue
     // Weight drives the slide, so a heavy clump outruns the coat under it and a thin film
-    // clings where it is. That is what breaks a sheet of lather into tongues and blobs.
+    // (under 45) clings where it is. That is what breaks a sheet of lather into tongues and blobs.
     const load = foam / 255
-    let moved = Math.round(lanes[n] * (foam * 0.004 + load * load * load * 22))
+    if (foam < 45) continue
+    let moved = Math.round(lanes[n] * (foam * 0.015 + load * load * 24))
     if (moved < 1) continue
     if (to >= 0) {
       moved = Math.min(moved, 255 - data[to * 4 + FOAM])
@@ -470,9 +514,10 @@ export function sag(grid) {
       j = Math.floor(c / nx) % ny,
       k = Math.floor(c / (nx * ny))
     if (to === -1) drips.push(min.x + (i + 0.5) * h, min.y + j * h, min.z + (k + 0.5) * h, moved)
-    if (i < x0) x0 = i
-    if (i > x1) x1 = i
-    if (j - 1 < y0) y0 = j - 1
+    if (i - 1 < x0) x0 = i - 1
+    if (i + 1 > x1) x1 = i + 1
+    const lowest = to >= 0 ? Math.min(j - 1, Math.floor(to / nx) % ny) : j - 1
+    if (lowest < y0) y0 = lowest
     if (j > y1) y1 = j
     if (k - 1 < z0) z0 = k - 1
     if (k + 1 > z1) z1 = k + 1
@@ -511,6 +556,7 @@ const noise = `
   uniform float washOn;
   uniform vec4 washFlow;
   uniform float washTime;
+  uniform float washSlide;
   varying vec3 washPoint;
   float washHash(vec3 p){
     p=fract(p*.3183099+.1);
@@ -550,15 +596,16 @@ const surface = `
     normal=normalize(normal+mat3(viewMatrix)*lump*.55*mud);
 
     // Lather builds up in clumps before it closes into a full blanket.
-    float lather=washNoise(washPoint*14.)*.55+washNoise(washPoint*52.)*.3+washNoise(washPoint*150.)*.15;
+    vec3 slid=washPoint+vec3(0.,washSlide*.035,0.);
+    float lather=washNoise(slid*14.)*.55+washNoise(slid*52.)*.3+washNoise(slid*150.)*.15;
     float foam=smoothstep(.16,.5,washState.g*(.42+1.2*lather));
-    float bubbles=washNoise(washPoint*300.)*.5+washNoise(washPoint*820.)*.5;
+    float bubbles=washNoise(slid*300.)*.5+washNoise(slid*820.)*.5;
     float body=smoothstep(.3,.95,washState.g*(.5+lather));
     vec3 suds=mix(vec3(.82,.87,.93),vec3(1.),body)*(.86+.14*bubbles);
     diffuseColor.rgb=mix(diffuseColor.rgb,suds,foam);
     roughnessFactor=mix(roughnessFactor,.62,foam);
     metalnessFactor*=1.-foam;
-    vec3 froth=vec3(washNoise(washPoint*120.+3.),washNoise(washPoint*120.+13.),washNoise(washPoint*120.+23.))-.5;
+    vec3 froth=vec3(washNoise(slid*120.+3.),washNoise(slid*120.+13.),washNoise(slid*120.+23.))-.5;
     normal=normalize(normal+mat3(viewMatrix)*froth*.9*foam);
     washCover=max(washCover,foam);
     // Light scatters inside the lather and leaks out again, strongest along the silhouette.
