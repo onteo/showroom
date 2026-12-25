@@ -28,11 +28,12 @@ const dials = [
   ['crown', 'Sıçrama görünürlüğü', 0.25, 0, 4],
 ]
 // Build the panel of dials. Changes take effect at once and are kept for the next visit.
-function setupDials() {
+function setupDials(wanted) {
   try {
+    if (!wanted) throw Error('Keep the built-in values')
     Object.assign(tuning, JSON.parse(localStorage.getItem('wash-tuning') ?? '{}'))
   } catch {
-    // A broken saved value just means starting from the defaults.
+    // Without the panel, or with a broken saved value, the built-in values apply.
   }
   const panel = document.createElement('aside')
   panel.id = 'wash-tune'
@@ -47,7 +48,7 @@ function setupDials() {
   const shown = []
   const show = (value) => String(Math.round(value * 100) / 100).replace('.', ',')
   const save = () => {
-    localStorage.setItem('wash-tuning', JSON.stringify(tuning))
+    if (wanted) localStorage.setItem('wash-tuning', JSON.stringify(tuning))
     for (const [key, out] of shown) out.textContent = show(tuning[key])
   }
   for (const [key, label, step, least, most] of dials) {
@@ -111,9 +112,12 @@ export function setupWash(current, available) {
     mode.hidden = true
     return { update() {}, mounted() {}, aim() {} }
   }
-  const tune = setupDials()
+  // The dials are a working tool. They only appear when the address asks for them.
+  const dialsWanted = new URLSearchParams(location.search).has('ayar')
+  const tune = setupDials(dialsWanted)
   function show(on) {
-    panel.hidden = tune.hidden = !on
+    panel.hidden = !on
+    tune.hidden = !on || !dialsWanted
     document.body.classList.toggle('washing', on)
     mode.setAttribute('aria-pressed', on)
     if (!on) done.hidden = reticle.hidden = true

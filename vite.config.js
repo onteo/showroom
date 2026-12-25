@@ -25,17 +25,17 @@ export default defineConfig(({ command, isPreview, mode }) => {
   const previewImage = chiron ? 'chiron-alpine.jpg' : 'aventador-alpine.jpg'
   return {
     define: {
-      'import.meta.env.FEATURED_MAKE': JSON.stringify(chiron ? 'Bugatti' : 'Lamborghini'),
+      'import.meta.env.FEATURED_MAKE': JSON.stringify(chiron ? 'Bugatti' : 'Süper Spor'),
       'import.meta.env.FEATURED_YEAR': JSON.stringify(chiron ? '2021' : '2011'),
       'import.meta.env.FEATURED_MODEL': JSON.stringify(
         chiron ? 'Chiron Super Sport 300+' : 'Aventador LP 700-4',
       ),
       'import.meta.env.PREVIEW_IMAGE': JSON.stringify(previewImage),
-      'import.meta.env.FEATURED_CAR': JSON.stringify(
-        chiron ? 'Bugatti Chiron' : 'Lamborghini Aventador LP 700-4',
-      ),
+      'import.meta.env.FEATURED_CAR': JSON.stringify(chiron ? 'Bugatti Chiron' : 'Kama V12'),
       'import.meta.env.FEATURED_BRANDS': JSON.stringify(
-        chiron ? 'Bugatti, Lamborghini, Ferrari and Tesla' : 'Lamborghini, Ferrari and Tesla',
+        chiron
+          ? 'Bugatti, Lamborghini, Ferrari and Tesla'
+          : 'süper spor, yarış ve elektrikli arabalar',
       ),
       'import.meta.env.HAS_CHIRON': JSON.stringify(chiron),
       'import.meta.env.HALL_COUNT': JSON.stringify(garage ? 'four' : 'three'),

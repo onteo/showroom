@@ -5,9 +5,9 @@ import { fitRoadsterTrim, levelRoadster } from './roadster.js'
 export default {
   id: 'centenario',
   order: 40,
-  brand: 'Lamborghini',
-  model: 'Centenario',
-  compactLabel: 'Centenario',
+  brand: 'Süper Spor',
+  model: 'Poyraz',
+  compactLabel: 'Poyraz',
   trim: 'Roadster',
   year: '',
   artist: 'SDC Performance',

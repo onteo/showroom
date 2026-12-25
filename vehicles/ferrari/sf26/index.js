@@ -5,10 +5,10 @@ import { finishParts } from '../../../showroom/vehicle/finishes.js'
 export default {
   id: 'sf26',
   order: 60,
-  brand: 'Ferrari',
-  model: 'SF-26',
-  label: 'Ferrari SF-26',
-  year: '2026',
+  brand: 'Yarış',
+  model: 'Pist Formula',
+  label: 'Pist Formula',
+  year: '',
   artist: 'Dave Love SketchFab',
   source: 'https://sketchfab.com/3d-models/2026-ferrari-sf-26-e5ca6cecdc42449283f4bed27360f2a7',
   license: 'CC BY 4.0',
@@ -34,6 +34,11 @@ export default {
       )
       root.traverse(({ material: m }) => {
         if (!m?.isMeshStandardMaterial) return
+        // The sidewall texture carries the tyre maker's lettering. Plain rubber replaces it.
+        if (m.name === 'tyre_sides') {
+          m.map = null
+          m.color.set(0x161616)
+        }
         if (m.name.startsWith('sf25_carbon')) {
           m.metalness = 0.3
           m.roughness = 0.4

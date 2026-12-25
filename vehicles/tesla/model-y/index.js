@@ -49,11 +49,11 @@ async function tune(root, signal) {
 export default {
   id: 'model-y',
   order: 10,
-  brand: 'Tesla',
-  model: 'Model Y',
-  trim: 'Performance',
-  year: '2026',
-  label: 'Model Y 2026',
+  brand: 'Elektrikli',
+  model: 'Akım',
+  trim: 'SUV',
+  year: '',
+  label: 'Akım SUV',
   source:
     'https://sketchfab.com/3d-models/2026-tesla-model-y-performance-8a0bc252f9da4015a02a7bd99efd4847',
   artist: 'BloxBloger',

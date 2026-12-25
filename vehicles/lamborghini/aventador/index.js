@@ -15,11 +15,11 @@ const roles = new Map([
 export default {
   id: 'aventador',
   order: 30,
-  brand: 'Lamborghini',
-  model: 'Aventador',
-  trim: 'LP 700-4',
-  compactLabel: 'Aventador',
-  year: '2011',
+  brand: 'Süper Spor',
+  model: 'Kama',
+  trim: 'V12',
+  compactLabel: 'Kama',
+  year: '',
   artist: 'SDC Performance',
   source:
     'https://sketchfab.com/3d-models/free-lamborghini-aventador-lp-700-4-df69d51ba10146f79c8c765810ca2132',

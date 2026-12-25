@@ -16,6 +16,9 @@ import { glazing } from './glazing.js'
  * and glass for switchable lamp covers. Omitting windows enables detection,
  * while an empty array explicitly disables it.
  */
+// Material names that mark a badge, a model script or a sponsor decal.
+const marks = /^(badge|label)_|logo|decals|^numbers$|^CENTENARIO$/i
+
 export function vehicle({
   url,
   create,
@@ -109,6 +112,12 @@ export function vehicle({
       // Match the offline baker's vertex order. Apply model-specific subdivisions
       // before attaching AO, then let bevel expansion duplicate the AO attributes.
       // Async presets must finish rebuilding geometry before AO is attached.
+      // The game carries no manufacturer marks. Badges, lettering and sponsor decals are
+      // separate pieces in these models, so they can simply be left out.
+      root.traverse((node) => {
+        if (!node.isMesh) return
+        if ([node.material].flat().every((m) => marks.test(m.name))) node.visible = false
+      })
       const pending = tune?.(root, signal)
       return pending?.then ? pending.then(finish) : finish()
       function finish() {

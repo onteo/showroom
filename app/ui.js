@@ -41,7 +41,7 @@ export function updateControls(app, { view, spin, open, finish, emit, hall }) {
 const landingTitle = document.title
 export function showVehicle({ model, brand, trim, year, source, artist, license, licenseUrl }) {
   document.title = new URLSearchParams(location.search).has('car')
-    ? [brand, model, trim].filter(Boolean).join(' ') + ' | 3D Car Showroom'
+    ? [brand, model, trim].filter(Boolean).join(' ') + ' | Araba Yıkama'
     : landingTitle
   $('canvas').setAttribute('aria-label', model + ' 3D view. Drag to orbit and scroll to zoom.')
   $('.label').textContent = year ? brand + '  /  ' + year : brand
