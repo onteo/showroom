@@ -2,6 +2,7 @@
 // handler asks for the current one instead of keeping a reference.
 import { createSpraySound } from './wash-sound.js'
 import { tuning, defaults } from '../showroom/wash/tuning.js'
+import { setupGame } from './wash-game.js'
 const $ = (s) => document.querySelector(s)
 
 // Say what each stage measures, so the player knows why it is not finished yet.
@@ -115,8 +116,10 @@ export function setupWash(current, available) {
   // The dials are a working tool. They only appear when the address asks for them.
   const dialsWanted = new URLSearchParams(location.search).has('ayar')
   const tune = setupDials(dialsWanted)
+  const game = setupGame(current)
   function show(on) {
     panel.hidden = !on
+    game.show(on)
     tune.hidden = !on || !dialsWanted
     document.body.classList.toggle('washing', on)
     mode.setAttribute('aria-pressed', on)
@@ -125,7 +128,7 @@ export function setupWash(current, available) {
   function restart() {
     started = undefined
     done.hidden = true
-    current()?.reset()
+    current()?.reset(game.grime())
   }
   for (const button of buttons)
     button.onclick = () => current()?.setStage(Number(button.dataset.stage))
@@ -161,10 +164,12 @@ export function setupWash(current, available) {
     mounted() {
       started = undefined
       done.hidden = true
+      game.mounted()
       current()?.report()
     },
     update(state) {
       show(state.enabled)
+      game.update(state)
       stage = state.stage
       next.hidden = state.done
       next.firstElementChild.textContent = onward[state.stage]
@@ -177,21 +182,19 @@ export function setupWash(current, available) {
       const percent = Math.floor(state.clean * 100)
       $('#wash-clean').textContent = percent + '%'
       $('#wash-fill').style.width = percent + '%'
-      $('#wash-hint').textContent = state.done
-        ? spotless(state)
-          ? 'Tertemiz. Araba salon ışığında parlıyor.'
-          : 'Yıkama bitti. Kalan kir için bir adıma dönebilirsin.'
-        : hints[state.stage](Math.floor(state.steps[state.stage] * 100))
+      $('#wash-hint').textContent =
+        game.hint(state) ??
+        (state.done
+          ? spotless(state)
+            ? 'Tertemiz. Araba salon ışığında parlıyor.'
+            : 'Yıkama bitti. Kalan kir için bir adıma dönebilirsin.'
+          : hints[state.stage](Math.floor(state.steps[state.stage] * 100)))
       if (state.spraying) started ??= performance.now()
       sound(state.enabled && state.spraying && state.tool)
       if (state.celebrate && state.enabled) {
         const elapsed = started ? Math.round((performance.now() - started) / 1000) : 0
-        const minutes = Math.floor(elapsed / 60),
-          seconds = String(elapsed % 60).padStart(2, '0')
-        $('#wash-verdict').textContent = spotless(state) ? 'Tertemiz' : 'Yıkama bitti'
-        $('#wash-time').textContent =
-          'Süre ' + minutes + ':' + seconds + ' · Temizlik %' + Math.floor(state.clean * 100)
-        done.hidden = false
+        started = undefined
+        game.finish(state, elapsed)
       }
       if (!state.done) done.hidden = true
     },

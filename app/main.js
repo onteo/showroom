@@ -33,6 +33,9 @@ import {
   Wind,
   RotateCcw,
   ArrowRight,
+  Coins,
+  Store,
+  Star,
   Sparkles,
 } from 'lucide'
 import {
@@ -62,6 +65,9 @@ createIcons({
     Wind,
     RotateCcw,
     ArrowRight,
+    Coins,
+    Store,
+    Star,
     Sparkles,
   },
 })

@@ -1,0 +1,63 @@
+# Air gun for drying: a blower housing on the washer grip, with a flat nozzle. Barrel +Y, Z up.
+# Build: bob eval --scene --out ../../public/wash/air-gun.glb air-gun.pipe
+_tilt = -14
+cam_at = (-0.42,-0.62,0.34)
+cam_look = (0.02,0.22,-0.02)
+cam_fov = 38
+
+
+# Blower housing: a motor drum over the grip, an intake grille behind, a cone and a flat nozzle.
+_ax = 0.046
+neck = box(0.034, 0.060, 0.030, at=(0,-0.020,0.004)) | bevel(vertical, 0.010, segs=4)
+  | mat("plastic", color="#1d2024", roughness=0.45, wear=0.2)
+drum = cyl(0.046, 0.190, axis=y, at=(0,0.020,_ax)) | bevel(all, 0.008, segs=4)
+  | mat("plastic", color="#e9ecef", roughness=0.32, clearcoat=0.5, wear=0.15)
+band = pipe(0.0475, 0.0455, 0.030) | rot(90,0,0) | move(0,-0.020,_ax)
+  | mat("plastic", color="#1389d6", roughness=0.3, clearcoat=0.6)
+band_front = pipe(0.0475, 0.0455, 0.012) | rot(90,0,0) | move(0,0.100,_ax)
+  | mat("plastic", color="#1389d6", roughness=0.3, clearcoat=0.6)
+vents = box(0.004, 0.050, 0.0030) | move(0,0.040,0.0462) | radial(14, axis=y) | move(0,0,_ax)
+  | mat("plastic", color="#14161a", roughness=0.6)
+intake = cyl(0.040, 0.010, axis=y, at=(0,-0.080,_ax)) | bevel(all, 0.003, segs=2)
+  | mat("plastic", color="#14161a", roughness=0.55)
+intake_ring = torus(0.036, 0.0035, at=(0,-0.086,_ax), rot=(90,0,0)) | mat("chrome")
+intake_bars = box(0.070, 0.004, 0.0035, at=[(0,-0.086,_ax-0.024+0.008*i) for i in range(7)])
+  | mat("plastic", color="#2a2d33", roughness=0.5)
+switch = box(0.012, 0.020, 0.006, at=(0,0.000,_ax+0.047)) | bevel(all, 0.002, segs=2)
+  | mat("plastic", color="#d8301f", roughness=0.35, clearcoat=0.5)
+taper = cone(0.046, 0.027, 0.075) | rot(-90,0,0) | move(0,0.152,_ax)
+  | mat("plastic", color="#e9ecef", roughness=0.32, clearcoat=0.5, wear=0.15)
+collar = pipe(0.0295, 0.0260, 0.018) | rot(90,0,0) | move(0,0.196,_ax) | mat("chrome")
+snout = cone(0.027, 0.030, 0.120) | rot(-90,0,0) | scale(1.55, 1, 0.42) | move(0,0.262,_ax)
+  | mat("rubber", color="#15171a", roughness=0.7)
+lip = cone(0.031, 0.031, 0.012) | rot(-90,0,0) | scale(1.55, 1, 0.42) | move(0,0.322,_ax)
+  | mat("rubber", color="#1389d6", roughness=0.5)
+screws = cyl(0.0032, 0.0016, axis=x, at=[(sx*0.0458,y,_ax) for sx in (-1,1) for y in (-0.050,0.075)])
+  | mat("steel", roughness=0.28)
+label = box(0.0006, 0.040, 0.014, at=(-0.0462,0.020,_ax-0.004)) | mat("plastic", color="#14161a", roughness=0.5)
+label_bar = box(0.0008, 0.030, 0.003, at=(-0.0463,0.020,_ax-0.001)) | mat("plastic", color="#1389d6", roughness=0.4)
+
+# Wide ribbed air hose leaving the foot of the grip.
+hose_nut = cyl(0.016, 0.022, at=(0,-0.070,-0.130)) | mat("plastic", color="#14161a", roughness=0.5)
+hose = tube(spline([(0,-0.071,-0.135),(0,-0.080,-0.230),(0.030,-0.130,-0.360),(0.110,-0.260,-0.470),(0.220,-0.470,-0.520)],10), r=0.014)
+  | mat("rubber", color="#1b1d21", roughness=0.65)
+hose_ribs = torus(0.0145, 0.0022, at=[(0,-0.072-0.004*i,-0.150-0.016*i) for i in range(5)])
+  | mat("rubber", color="#0c0d0f", roughness=0.8)
+
+# Pistol grip with rubber ribs, leaning back.
+grip = box(0.036, 0.048, 0.125, at=(0,-0.035,-0.060)) | bevel(vertical, 0.014, segs=5)
+  | rot(_tilt,0,0, origin=(0,-0.035,0))
+  | mat("rubber", color="#15171a", roughness=0.75)
+ribs = box(0.039, 0.050, 0.004, at=[(0,-0.035,-0.030-0.012*i) for i in range(7)])
+  | bevel(vertical, 0.014, segs=4) | rot(_tilt,0,0, origin=(0,-0.035,0))
+  | mat("rubber", color="#0c0d0f", roughness=0.85)
+
+# Trigger and guard.
+trigger = box(0.012, 0.014, 0.058, at=(0,0.022,-0.034)) | bevel(vertical, 0.004, segs=3)
+  | rot(18,0,0, origin=(0,0.022,-0.004)) | mat("plastic", color="#f2b705", roughness=0.4)
+guard = tube(spline([(0,0.085,-0.002),(0,0.075,-0.040),(0,0.040,-0.078),(0,-0.005,-0.088)],8), r=0.0045)
+  | mat("plastic", color="#23262b", roughness=0.45)
+
+light("area", at=(-0.6,-0.5,0.9), look=(0,0.2,0), power=60, size=0.6)
+light("area", at=(0.7,0.2,0.5), look=(0,0.2,0), power=25, size=0.5)
+camera(cam_at, cam_look, fov=cam_fov)

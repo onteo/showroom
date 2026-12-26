@@ -173,7 +173,7 @@ export function createGrid(root) {
 }
 
 // Road film everywhere, heavier mud low on the body and in random patches.
-export function soil(grid) {
+export function soil(grid, grime = 1) {
   const { nx, ny, nz, h, region, shell, data, size } = grid
   let dirt = 0,
     film = 0
@@ -189,7 +189,7 @@ export function soil(grid) {
         const patch = valueNoise(i * h * 3.1, j * h * 3.1, k * h * 3.1)
         const fine = valueNoise(i * h * 11, j * h * 11, k * h * 11)
         const level = 0.34 + 0.42 * low + 0.5 * (patch - 0.5) + 0.16 * (fine - 0.5)
-        data[o] = Math.round(255 * T.MathUtils.clamp(level, 0.22, 1))
+        data[o] = Math.round(255 * T.MathUtils.clamp(level * grime, 0.12, 1))
         if (shell[c]) {
           dirt += data[o]
           film += Math.min(data[o], FILM)

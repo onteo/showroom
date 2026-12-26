@@ -17,6 +17,7 @@ import {
 } from './dirt.js'
 import { createSpray, speedOf } from './spray.js'
 import { tuning } from './tuning.js'
+import { supply } from './supply.js'
 
 export const tools = ['water', 'foam', 'dry']
 // A wash always runs in this order. Each stage fixes its tool and unlocks the next one.
@@ -34,7 +35,8 @@ const reachOf = { water: [0.18, 1], foam: [0.18, 1], dry: [0.2, 1] }
 const REST = new T.Vector3(0.25, -0.135, -0.7)
 const WASHER = new T.Vector3(0, 0.026, -0.765),
   FOAMER = new T.Vector3(0, 0.026, -0.367)
-const nozzleOf = { water: WASHER, foam: FOAMER, dry: WASHER }
+const BLOWER = new T.Vector3(0, 0.046, -0.328)
+const nozzleOf = { water: WASHER, foam: FOAMER, dry: BLOWER }
 const FORWARD = new T.Vector3(0, 0, -1)
 // Clip-space z' = 0.02 z - 0.98 w keeps x, y and w, so the picture itself is unchanged.
 const SQUEEZE = new T.Matrix4().set(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.02, -0.98, 0, 0, 0, 1)
@@ -360,10 +362,11 @@ export function createWash({
   rim.target.position.set(0.15, -0.15, -0.7)
   gunScene.add(rim, rim.target)
   let disposed = false
-  // The foam cannon is a different gun from the washer. Both share the hand.
+  // Washing, foaming and drying each have a gun of their own. All three share the hand.
   const washer = new T.Group(),
-    foamer = new T.Group()
-  gun.add(washer, foamer)
+    foamer = new T.Group(),
+    blower = new T.Group()
+  gun.add(washer, foamer, blower)
   const mount = (file, build, parent) =>
     load(assets + file).then((model) => {
       if (disposed) return
@@ -372,6 +375,7 @@ export function createWash({
     })
   mount('gun.glb', buildGun, washer)
   mount('foam-gun.glb', buildGun, foamer)
+  mount('air-gun.glb', buildGun, blower)
   mount('hand.glb', buildHand, gun)
 
   // A cached car returns at the stage where the player left it.
@@ -477,6 +481,8 @@ export function createWash({
     if (!enabled || (event.pointerType === 'mouse' && event.button !== 0)) return
     locate(event)
     if (!aimAt()) return
+    // An empty tank gives nothing. Say so instead of spraying.
+    if (supply[tool] <= 0) return report(true)
     spraying = true
     sprayStart = clock
     controls.enabled = false
@@ -534,6 +540,7 @@ export function createWash({
       enabled,
       tool,
       spraying,
+      empty: supply[tool] <= 0,
       done,
       celebrate: first,
       stage: current,
@@ -550,8 +557,9 @@ export function createWash({
     spot = new T.Vector3(),
     lift = new T.Vector3()
   function poseGun(dt) {
-    washer.visible = tool !== 'foam'
+    washer.visible = tool === 'water'
     foamer.visible = tool === 'foam'
+    blower.visible = tool === 'dry'
     // Hold the grip against the right edge of the picture, whatever its shape, so the hand
     // reaches in from outside and the forearm stays out of frame.
     base.copy(REST)
@@ -644,8 +652,9 @@ export function createWash({
       report(true)
       return true
     },
-    reset() {
-      soil(grid)
+    // grime scales how dirty the car comes in. 1 is an ordinary dirty car.
+    reset(grime = 1) {
+      soil(grid, grime)
       volume.refresh()
       puddles.refresh()
       done = false
@@ -720,6 +729,14 @@ export function createWash({
         : 0
       const arrived = grown >= 1
       let kind
+      if (spraying) {
+        // The tank of the tool in hand drains while the trigger is held.
+        supply[tool] -= dt
+        if (supply[tool] <= 0) {
+          supply[tool] = 0
+          release()
+        }
+      }
       if (spraying) {
         kind = tool
         const [radius, strength] = reachOf[tool]

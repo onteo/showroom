@@ -221,6 +221,55 @@
       <span id="wash-time"></span>
       <button id="wash-again">Yeniden kirlet</button>
     </div>
+    <div id="wash-hud" hidden>
+      <span id="wash-customer">Müşteri 1</span>
+      <div class="tank" data-tank="water" title="Su">
+        <i data-lucide="droplets"></i><b><i></i></b>
+      </div>
+      <div class="tank" data-tank="foam" title="Köpük">
+        <i data-lucide="spray-can"></i><b><i></i></b>
+      </div>
+      <div class="tank" data-tank="dry" title="Hava">
+        <i data-lucide="wind"></i><b><i></i></b>
+      </div>
+      <output id="wash-money" title="Kasa"><i data-lucide="coins"></i><span>₺0</span></output>
+      <button id="wash-shop-open"><i data-lucide="store"></i><span>Dükkân</span></button>
+    </div>
+    <div id="wash-result" role="status" hidden>
+      <strong id="wash-result-title"></strong>
+      <div id="wash-stars" data-stars="0" aria-hidden="true">
+        <i data-lucide="star"></i><i data-lucide="star"></i><i data-lucide="star"></i>
+      </div>
+      <dl>
+        <div>
+          <dt>Temizlik</dt>
+          <dd id="wash-result-clean"></dd>
+        </div>
+        <div>
+          <dt>Süre</dt>
+          <dd id="wash-result-time"></dd>
+        </div>
+        <div>
+          <dt>Kazanç</dt>
+          <dd id="wash-result-pay"></dd>
+        </div>
+      </dl>
+      <div class="result-actions">
+        <button id="wash-result-shop">Dükkân</button>
+        <button id="wash-next-car">Sıradaki müşteri</button>
+      </div>
+    </div>
+    <dialog id="wash-shop" aria-label="Dükkân">
+      <div class="shop-head">
+        <strong>Dükkân</strong>
+        <output id="wash-shop-money"></output>
+        <button id="wash-shop-close" aria-label="Kapat"><i data-lucide="x"></i></button>
+      </div>
+      <h3>Depolar</h3>
+      <ul id="wash-refills"></ul>
+      <h3>Ekipman</h3>
+      <ul id="wash-upgrades"></ul>
+    </dialog>
     <footer>
       <div id="credit">
         <div>Model by <a id="artist" target="_blank" rel="noopener"></a> ↗</div>
