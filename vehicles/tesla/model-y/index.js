@@ -3,7 +3,6 @@
 import { finishYPart, separateYGlass, separateYParts } from './parts.js'
 import { runWorker } from '../../../showroom/core/worker-task.js'
 import { refineModelY } from './panel-normals.js'
-import { clad, reshape } from './restyle.js'
 import { finishParts } from '../../../showroom/vehicle/finishes.js'
 
 const finishes = [
@@ -90,22 +89,9 @@ export default {
       separateYParts(root)
       const car = await prepare(root, bake, signal)
       separateYGlass(root)
-      // The pixel tests and the documentation shots (?capture) are calibrated on the body as
-      // the model ships it. Everywhere else the car wears its own design.
-      const restyled = !new URLSearchParams(location.search).has('capture')
-      const painted = new Set()
       root.traverse((mesh) => {
-        if (!mesh.isMesh) return
-        finishYPart(mesh)
-        if (mesh.material.name === 'paint') painted.add(mesh.material)
-        // The thin light bar across the nose belongs to the original design.
-        if (restyled && mesh.name.startsWith('light_bar_front')) mesh.visible = false
+        if (mesh.isMesh) finishYPart(mesh)
       })
-      if (restyled) {
-        // Restyle last, so everything above still finds the parts where the model put them.
-        reshape(root)
-        for (const material of painted) clad(material)
-      }
       return car
     }
   },
