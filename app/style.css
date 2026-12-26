@@ -1694,3 +1694,72 @@ nav button[aria-pressed='true'] {
   object-fit: contain;
   filter: drop-shadow(0 8px 10px #0007);
 }
+
+/* The shop always fits the screen. Two rows on a wide screen: the three tanks, then the five
+   pieces of equipment. Sizes follow the height of the window, so nothing needs to scroll. */
+#wash-shop {
+  width: min(940px, calc(100vw - 20px));
+  max-height: calc(100dvh - 20px);
+  padding: clamp(10px, 2.2vh, 18px);
+}
+#wash-shop h3 {
+  margin: clamp(6px, 1.6vh, 16px) 0 clamp(4px, 1vh, 8px);
+}
+#wash-shop ul {
+  gap: clamp(6px, 1.2vh, 10px);
+}
+#wash-shop #wash-refills {
+  grid-template-columns: repeat(3, 1fr);
+}
+#wash-shop #wash-upgrades {
+  grid-template-columns: repeat(5, 1fr);
+}
+#wash-shop li {
+  gap: clamp(4px, 1.1vh, 10px);
+  padding: clamp(6px, 1.4vh, 12px) 10px clamp(8px, 1.4vh, 12px);
+  min-width: 0;
+}
+#wash-shop li img {
+  width: auto;
+  height: clamp(34px, 11vh, 92px);
+  margin: 0 auto;
+}
+#wash-shop li strong {
+  font-size: clamp(12px, 1.9vh, 15px);
+  line-height: 1.2;
+}
+#wash-shop li span {
+  font-size: clamp(10px, 1.5vh, 12px);
+}
+#wash-shop li button {
+  height: clamp(28px, 4.6vh, 40px);
+  min-width: 0;
+  font-size: clamp(12px, 1.8vh, 15px);
+}
+@media (max-width: 700px) {
+  /* A narrow screen: three abreast throughout, so the equipment takes two rows. */
+  #wash-shop #wash-upgrades {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  #wash-shop li {
+    padding-inline: 6px;
+  }
+  #wash-shop li strong {
+    font-size: 12px;
+  }
+  #wash-shop li img {
+    height: clamp(30px, 7.5vh, 70px);
+  }
+  #wash-shop li span {
+    display: none;
+  }
+  #wash-shop li em i {
+    width: 16px;
+  }
+}
+@media (max-height: 520px) {
+  /* A phone on its side: drop the captions to save height. */
+  #wash-shop li span {
+    display: none;
+  }
+}
