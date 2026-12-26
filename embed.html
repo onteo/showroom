@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- Standalone import preview with controls scoped to this page. -->
+<html lang="zh-CN">
+<script type="module" crossorigin src="/showroom/assets/embed-Lf4GcRbe.js"></script>
+<link rel="modulepreload" crossorigin href="/showroom/assets/catalog-DKBvUVo9.js">
+
+  <meta charset="utf-8" />
+  <meta name="robots" content="noindex" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>Showroom · GLB 预览</title>
+  <style>*{box-sizing:border-box}body{color:#f1f2f2;background:#101114;max-width:1280px;margin:4vh auto;padding:0 4vw;font:15px system-ui}header,section,footer{flex-wrap:wrap;align-items:center;gap:14px;display:flex}header,footer{justify-content:space-between}h1{font-size:22px}a{color:#dcfc76}canvas{cursor:grab;background:#17191c;border-radius:15px;width:100%;height:clamp(320px,60vh,730px);margin:14px 0;display:block}button,select{font:inherit;color:#fff;cursor:pointer;background:#252830;border:1px solid #444851;border-radius:20px;padding:8px 14px}input::file-selector-button{font:inherit;color:#fff;cursor:pointer;background:#252830;border:1px solid #444851;border-radius:20px;padding:8px 14px}select,input{max-width:230px}button:hover,button[aria-pressed=true]{color:#111;background:#dcfc76}small,p{color:#b7bac1}</style>
+  <header>
+    <h1>GLB 车型预览</h1>
+    <a href="./">返回展厅</a>
+  </header>
+  <section>
+    <input aria-label="本地 GLB" type="file" accept=".glb" />
+    <label
+      >车头方向
+      <select id="axis">
+        <option value="0">+Z</option>
+        <option value="180">−Z</option>
+        <option value="-90">+X</option>
+        <option value="90">−X</option>
+      </select></label
+    >
+    <label
+      >车漆材质
+      <select id="paint">
+        <option value="">保留原材质</option>
+      </select></label
+    >
+    <input aria-label="车漆颜色" type="color" value="#db541c" disabled />
+  </section>
+  <canvas aria-label="车辆预览"></canvas>
+  <footer>
+    <section id="views"></section>
+    <button id="spin">自动旋转</button>
+  </footer>
+  <p role="status"></p>
+  <small
+    >选择包含贴图的单个 GLB 文件，在浏览器本地预览。默认示例为
+    <a
+      href="https://sketchfab.com/3d-models/lamborghini-centenario-roadster-sdc-938d3e3642cf4ea895c62c2a4bf6fc08"
+      >SDC Performance 的 Centenario Roadster</a
+    >，采用
+    <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+    授权，展示时调整了材质。</small
+  >
+</html>

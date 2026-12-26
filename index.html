@@ -1,0 +1,402 @@
+﻿<!doctype html>
+<!-- The app binds these controls once and replaces the viewer on vehicle changes. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="/showroom/showroom.svg" />
+    <title>Araba Yıkama | 3B araba yıkama oyunu</title>
+    <meta
+      name="description"
+      content="3B salonda basınçlı su ve köpükle araba yıka: ön yıkama, köpük, durulama ve kurulama."
+    />
+    <link rel="canonical" href="https://jeantimex.github.io/showroom/" />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://jeantimex.github.io/showroom/" />
+    <meta property="og:title" content="Araba Yıkama" />
+    <meta
+      property="og:description"
+      content="Take a 360° look at süper spor, yarış ve elektrikli arabalar models in three interactive showrooms built with Three.js."
+    />
+    <meta property="og:image" content="https://jeantimex.github.io/showroom/aventador-alpine.jpg" />
+    <meta property="og:image:width" content="1600" />
+    <meta property="og:image:height" content="900" />
+    <meta property="og:image:alt" content="Kama V12 in a glass hall overlooking the Alps" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Interactive 3D Car Showroom",
+        "url": "https://jeantimex.github.io/showroom/",
+        "image": "https://jeantimex.github.io/showroom/aventador-alpine.jpg",
+        "description": "A Three.js car viewer with 360-degree camera controls, paint selection and three lighting environments.",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "JavaScript and WebGL 2"
+      }
+    </script>
+    <script type="module" crossorigin src="/showroom/assets/index-OB08uQ5K.js"></script>
+    <link rel="modulepreload" crossorigin href="/showroom/assets/catalog-DKBvUVo9.js">
+    <link rel="stylesheet" crossorigin href="/showroom/assets/index-DLfL3awR.css">
+  </head>
+  <body>
+    <audio id="soundtrack" loop preload="none"></audio>
+    <canvas aria-label="Kama V12 3D view. Drag to orbit and scroll to zoom."></canvas>
+    <div id="loading" data-mode="intro">
+      <div class="load-panel">
+        <div class="brand" aria-hidden="true">
+          <svg width="36" height="25" viewBox="0 0 36 25" fill="currentColor">
+            <path d="M0 24 13 1H35L31 8H18L9 24ZM13 24 21 10H30L22 24Z" /></svg
+          >SHOWROOM
+        </div>
+        <svg
+          class="load-art"
+          viewBox="0 0 400 116"
+          fill="none"
+          stroke="currentColor"
+          aria-hidden="true"
+        >
+          <g class="load-car">
+            <path d="M19 96H381" opacity=".24" />
+            <g id="coupe">
+              <path
+                d="M61 86L29 83L35 76L37 64Q53 49 126 42Q177 16 214 16C259 15 273 26 316 36L366 39L362 47L370 57L364 76L342 84H337M284 85H114"
+              />
+              <path
+                d="M143 42Q182 21 218 21Q252 20 284 36L221 40L143 42ZM220 21L211 40M89 48Q113 47 129 61L253 49L236 75L119 81M260 45Q299 37 329 45M61 86C55 36 120 39 114 85M284 85C278 37 342 37 337 84"
+              />
+              <circle cx="87.5" cy="74" r="21" />
+              <circle cx="310.5" cy="74" r="21" />
+              <circle cx="87.5" cy="74" r="15" opacity=".5" />
+              <circle cx="310.5" cy="74" r="15" opacity=".5" />
+            </g>
+            <use href="#coupe" class="trace" />
+            <path class="beam" d="M40 63L62 60L70 55M337 49L362 47" />
+          </g>
+          <g class="load-hall">
+            <path
+              d="M70 4L158 40V79L70 113M330 4L242 40V79L330 113M158 40H242M158 79H242"
+              opacity=".4"
+            />
+            <path class="beam" d="M92 104V14H308V104M126 91V28H274V91M158 79V40H242V79" />
+          </g>
+        </svg>
+        <div class="load-info">
+          <span role="status">Preparing showroom</span
+          ><span class="load-value" aria-hidden="true"></span>
+        </div>
+        <div class="load-track" aria-hidden="true"></div>
+      </div>
+    </div>
+    <header>
+      <div class="brand">
+        <svg width="36" height="25" viewBox="0 0 36 25" fill="currentColor">
+          <path d="M0 24 13 1H35L31 8H18L9 24ZM13 24 21 10H30L22 24Z" /></svg
+        >SHOWROOM
+      </div>
+      <div class="selectors">
+        <label
+          ><i data-lucide="car-front"></i
+          ><select id="model" aria-label="Vehicle"></select
+          ><i data-lucide="chevron-down"></i
+        ></label>
+        <label
+          ><i data-lucide="warehouse"></i>
+          <select id="hall" aria-label="Exhibition hall" title="Exhibition hall">
+            <option value="alpine" selected>Alpine Hall</option>
+            <option value="rotunda">Oak Rotunda</option>
+            <option value="vector">Light Tunnel</option></select
+          ><i data-lucide="chevron-down"></i
+        ></label>
+      </div>
+      <button id="tool-toggle" aria-label="Viewer controls" popovertarget="viewer-tools">
+        <i data-lucide="ellipsis"></i>
+      </button>
+      <div class="tools" id="viewer-tools">
+        <button
+          id="lab"
+          aria-label="Shader controls"
+          title="Shader controls"
+          popovertarget="effects"
+        >
+          <i data-lucide="sliders-horizontal"></i>
+        </button>
+        <button id="wash-mode" aria-label="Yıkama modu" title="Yıkama modu" aria-pressed="true">
+          <i data-lucide="droplets"></i>
+        </button>
+        <button id="spin" aria-label="Auto rotate" title="Auto rotate">
+          <i data-lucide="rotate-3d"></i>
+        </button>
+        <button id="emit" aria-label="Vehicle lights" title="Vehicle lights" aria-pressed="true">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M11 5Q22 5 22 12T11 19Q8 12 11 5ZM6 6 2 8M6 11 2 13M6 16 2 18" />
+          </svg>
+        </button>
+        <button id="music" aria-label="Hall music" title="Hall music" aria-pressed="false" disabled>
+          <i data-lucide="music" aria-hidden="true"></i>
+        </button>
+        <button id="full" aria-label="Toggle fullscreen" title="Toggle fullscreen">
+          <i data-lucide="maximize"></i>
+        </button>
+      </div>
+    </header>
+    <div popover id="effects">
+      <strong>Shader controls</strong>
+      <label>Softbox lighting<input id="boxes" type="checkbox" checked /></label>
+      <label>Clearcoat<input id="coat" type="checkbox" checked /></label>
+      <label>Ambient occlusion<input id="ao" type="checkbox" checked /></label>
+      <label>Window refraction<input id="refraction" type="checkbox" checked /></label>
+      <label>Headlamp glass<input id="lenses" type="checkbox" checked /></label>
+      <label>Floor reflection<input id="mirror" type="checkbox" checked /></label>
+    </div>
+
+    <section class="title">
+      <div class="label">Süper Spor <b>/</b> 2011</div>
+      <h1>Aventador LP 700-4</h1>
+      <div id="finish" aria-live="polite"></div>
+      <canvas id="spectrum" width="336" height="64" aria-hidden="true" hidden></canvas>
+    </section>
+    <noscript>
+      <section class="fallback">
+        <h2>Interactive 3D Car Showroom</h2>
+        <p>
+          Enable JavaScript in a WebGL 2 browser to rotate the cars and change paint and lighting.
+        </p>
+        <img
+          src="https://jeantimex.github.io/showroom/aventador-alpine.jpg"
+          alt="Kama V12 in Alpine Hall"
+        />
+      </section>
+    </noscript>
+    <section id="wash" aria-label="Araba yıkama" hidden>
+      <p id="wash-hint" aria-live="polite"></p>
+      <div id="wash-products" role="group" aria-label="Bakım ürünü" hidden>
+        <button data-product="tyre" aria-pressed="false">
+          <span>Lastik parlatıcı</span><b></b>
+        </button>
+        <button data-product="wax" aria-pressed="false"><span>Boya koruma</span><b></b></button>
+        <button data-product="ceramic" aria-pressed="false">
+          <span>Seramik kaplama</span><b></b>
+        </button>
+      </div>
+      <div class="wash-bar">
+        <ol id="wash-steps" aria-label="Yıkama adımları">
+          <li>
+            <button data-stage="0" aria-pressed="true">
+              <b>1</b><i data-lucide="droplets"></i><span>Ön yıkama</span>
+            </button>
+          </li>
+          <li>
+            <button data-stage="1" aria-pressed="false">
+              <b>2</b><i data-lucide="spray-can"></i><span>Köpük</span>
+            </button>
+          </li>
+          <li>
+            <button data-stage="2" aria-pressed="false">
+              <b>3</b><i data-lucide="shower-head"></i><span>Durulama</span>
+            </button>
+          </li>
+          <li>
+            <button data-stage="3" aria-pressed="false">
+              <b>4</b><i data-lucide="wind"></i><span>Kurulama</span>
+            </button>
+          </li>
+          <li>
+            <button data-stage="4" aria-pressed="false">
+              <b>5</b><i data-lucide="sparkles"></i><span>Bakım</span>
+            </button>
+          </li>
+        </ol>
+        <button id="wash-next" title="Bu adımı bitir (E)">
+          <span>Köpüğe geç</span><i data-lucide="arrow-right"></i>
+        </button>
+        <div class="wash-meter" title="Temizlik">
+          <div class="wash-track"><i id="wash-fill"></i></div>
+          <output id="wash-clean">0%</output>
+        </div>
+        <button id="wash-reset" aria-label="Arabayı yeniden kirlet" title="Arabayı yeniden kirlet">
+          <i data-lucide="rotate-ccw"></i>
+        </button>
+      </div>
+    </section>
+    <div id="wash-aim" aria-hidden="true" hidden></div>
+    <div id="wash-done" role="status" hidden>
+      <i data-lucide="sparkles"></i>
+      <strong id="wash-verdict">Tertemiz</strong>
+      <span id="wash-time"></span>
+      <button id="wash-again">Yeniden kirlet</button>
+    </div>
+    <div id="wash-hud" hidden>
+      <span id="wash-customer">Müşteri 1</span>
+      <div class="tank" data-tank="water" title="Su">
+        <i data-lucide="droplets"></i><b><i></i></b>
+      </div>
+      <div class="tank" data-tank="foam" title="Köpük">
+        <i data-lucide="spray-can"></i><b><i></i></b>
+      </div>
+      <div class="tank" data-tank="dry" title="Hava">
+        <i data-lucide="wind"></i><b><i></i></b>
+      </div>
+      <output id="wash-money" title="Kasa"><i data-lucide="coins"></i><span>₺0</span></output>
+      <button id="wash-shop-open"><i data-lucide="store"></i><span>Dükkân</span></button>
+    </div>
+    <div id="wash-result" role="status" hidden>
+      <strong id="wash-result-title"></strong>
+      <div id="wash-stars" data-stars="0" aria-hidden="true">
+        <i data-lucide="star"></i><i data-lucide="star"></i><i data-lucide="star"></i>
+      </div>
+      <dl>
+        <div>
+          <dt>Temizlik</dt>
+          <dd id="wash-result-clean"></dd>
+        </div>
+        <div>
+          <dt>Süre</dt>
+          <dd id="wash-result-time"></dd>
+        </div>
+        <div>
+          <dt>Kazanç</dt>
+          <dd id="wash-result-pay"></dd>
+        </div>
+      </dl>
+      <div class="result-actions">
+        <button id="wash-result-shop">Dükkân</button>
+        <button id="wash-next-car">Sıradaki müşteri</button>
+      </div>
+    </div>
+    <dialog id="wash-shop" aria-label="Dükkân">
+      <div class="shop-head">
+        <strong>Dükkân</strong>
+        <output id="wash-shop-money"></output>
+        <button id="wash-shop-close" aria-label="Kapat"><i data-lucide="x"></i></button>
+      </div>
+      <h3>Sarf malzemesi</h3>
+      <ul id="wash-refills"></ul>
+      <h3>Ekipman</h3>
+      <ul id="wash-upgrades"></ul>
+    </dialog>
+    <footer>
+      <div id="credit">
+        <div>Model by <a id="artist" target="_blank" rel="noopener"></a> ↗</div>
+        <div><a id="license" target="_blank" rel="noopener"></a> · Adapted</div>
+      </div>
+      <div id="colors" role="group" aria-label="Paint finish"></div>
+      <nav aria-label="Camera views">
+        <button>Overview</button><button>Profile</button><button>Rear</button><button>Detail</button
+        ><button>Roof</button>
+        <button
+          id="more-views"
+          popovertarget="extra-views"
+          aria-label="More camera views"
+          title="More camera views"
+        >
+          <i data-lucide="ellipsis"></i>
+        </button>
+        <div id="extra-views" popover>
+          <button>Front wheel</button><button>Back</button><button>Front</button
+          ><button>Opposite side</button><button>High angle</button>
+        </div>
+      </nav>
+      <button hidden id="doors" aria-label="Toggle doors and tailgate">
+        <i data-lucide="car-front"></i><span>Open doors</span>
+      </button>
+      <div class="links">
+        <button popovertarget="about" aria-label="About the showroom" title="About the showroom">
+          <i data-lucide="info"></i>
+        </button>
+        <a
+          href="https://github.com/jeantimex/showroom"
+          aria-label="Showroom repository on GitHub"
+          title="View on GitHub"
+          target="_blank"
+          rel="noopener noreferrer"
+          ><img src="/showroom/github.svg" width="20" height="20" alt=""
+        /></a>
+      </div>
+    </footer>
+    <section id="about" popover aria-labelledby="about-heading">
+      <button popovertarget="about" popovertargetaction="hide" aria-label="Close about panel">
+        <i data-lucide="x"></i>
+      </button>
+      <h2 id="about-heading">Interactive 3D Car Showroom</h2>
+      <p>
+        Drag to orbit in 360°, scroll or pinch to zoom, and choose a paint color. Toggle the vehicle
+        lights to see their reflections on the floor.
+      </p>
+      <h3>Keyboard shortcuts</h3>
+      <p>
+        Press 1 through 5 for the main views. Use 6 for the front wheel, 7 for the back, 8 for the
+        front, 9 for the opposite side and 0 for a high angle. Use the arrow keys to orbit and tilt.
+        Hold [ to zoom in or ] to zoom out.
+      </p>
+      <p>
+        Press V for vehicle, R for room or C for color, then a number. Count from 1 in menu or
+        swatch order.
+      </p>
+      <p>Try these views in the real-time Three.js viewer.</p>
+      <ul>
+        <li>
+          <a href="?car=aventador&amp;hall=alpine">Kama V12 in Alpine Hall</a>
+        </li>
+        <li>
+          <a href="?car=centenario&amp;hall=rotunda">Poyraz Roadster in Oak Rotunda</a>
+        </li>
+        <li>
+          <a href="?car=sf26&amp;hall=alpine">Pist Formula in Alpine Hall</a>
+        </li>
+        <li>
+          <a href="?car=model-y&amp;hall=vector">Akım SUV in the Light Tunnel</a>
+        </li>
+      </ul>
+      <p>
+        <a
+          href="https://github.com/jeantimex/showroom#chiron-render-gallery"
+          target="_blank"
+          rel="noopener"
+          >Chiron render gallery</a
+        >
+        &middot; Still images by Showroom using assets by vasu30122009.
+      </p>
+      <h3>Credits &amp; Licenses</h3>
+      <p>
+        Original code &middot; <a href="./LICENSE.txt" target="_blank" rel="noopener">MIT</a>.
+        Models, textures and images have separate terms.
+      </p>
+      <ul id="asset-credits"></ul>
+      <p id="garage-credit" hidden>
+        <a href="?car=bugatti&amp;hall=garage">Underground Garage</a> by
+        <a
+          href="https://www.cgtrader.com/free-3d-models/car/sport-car/bugatti-chiron-super-sports-300"
+          target="_blank"
+          rel="noopener"
+          >vasu30122009</a
+        >
+        &middot;
+        <a href="https://www.cgtrader.com/pages/terms-and-conditions" target="_blank" rel="noopener"
+          >CGTrader RF (no AI)</a
+        >. Adapted geometry, baked surfaces and lighting.
+      </p>
+      <p>
+        Models adapted with showroom materials, lighting and baked occlusion. Model Y is for
+        noncommercial use only.
+      </p>
+      <p>
+        Environment maps and materials by
+        <a href="https://polyhaven.com/license" target="_blank" rel="noopener">Poly Haven (CC0)</a>.
+      </p>
+      <a href="./ASSETS.md.txt" target="_blank" rel="noopener">Asset sources</a> &middot;
+      <a href="./THIRD_PARTY_NOTICES.md.txt" target="_blank" rel="noopener">Software notices</a>
+    </section>
+  </body>
+</html>
