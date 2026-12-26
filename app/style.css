@@ -1679,3 +1679,18 @@ nav button[aria-pressed='true'] {
   border-radius: 12px;
   font-size: 15px;
 }
+#wash-shop {
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff40 transparent;
+}
+#wash-shop li {
+  gap: 10px;
+  padding-top: 12px;
+}
+#wash-shop li img {
+  width: 84px;
+  height: 84px;
+  margin: -4px auto -6px;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 10px #0007);
+}

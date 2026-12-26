@@ -68,9 +68,15 @@ export function setupGame(current) {
   }
   function stock() {
     $('#wash-shop-money').textContent = lira(state.money)
-    // One thing on sale. level and steps draw the pips, share fills a tank bar.
-    const row = ({ title, note, price, enabled, buy, level, steps, share }) => {
+    // One thing on sale, with its picture. level and steps draw the pips, share fills a tank
+    // bar.
+    const row = ({ title, note, price, enabled, buy, level, steps, share, image }) => {
       const item = document.createElement('li')
+      const picture = document.createElement('img')
+      picture.src = import.meta.env.BASE_URL + 'wash/shop/' + image + '.webp'
+      picture.alt = ''
+      picture.width = picture.height = 320
+      picture.loading = 'lazy'
       const text = document.createElement('div')
       const name = document.createElement('strong')
       name.textContent = title
@@ -98,7 +104,7 @@ export function setupGame(current) {
         gauges()
         stock()
       }
-      item.append(text, button)
+      item.append(picture, text, button)
       return item
     }
     $('#wash-refills').replaceChildren(
@@ -108,6 +114,7 @@ export function setupGame(current) {
         const share = supply[id] / capacity(id)
         return row({
           title: tanks[id].unit,
+          image: 'tank-' + id,
           note: 'Dolu: %' + Math.round(share * 100),
           share,
           price: missing < 1 ? 'Dolu' : lira(Math.min(cost, state.money)),
@@ -128,6 +135,7 @@ export function setupGame(current) {
           cost = costs[level]
         return row({
           title: label,
+          image: 'up-' + id,
           note,
           level,
           steps: costs.length,

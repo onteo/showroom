@@ -1,0 +1,12 @@
+# Shop picture: a nozzle tip. Set wide=1 for the fan nozzle, otherwise the power nozzle.
+wide = 0
+stem = cyl(0.016, 0.10, axis=y, at=(0,-0.06,0)) | mat("steel", roughness=0.18, wear=0.15)
+nut = polygon(6, 0.034, 0.03) | rot(90,0,0) | move(0,0.005,0) | mat("brass", wear=0.25)
+collar = cyl(0.030, 0.030, axis=y, at=(0,0.035,0)) | bevel(all, 0.003, segs=2) | mat("brass", wear=0.25)
+ring = pipe(0.033, 0.029, 0.012) | rot(90,0,0) | move(0,0.050,0) | mat("plastic", color="#1fae5b" if wide else "#d8301f", roughness=0.35, clearcoat=0.5)
+tip = cone(0.028, 0.030 if wide else 0.011, 0.075) | rot(-90,0,0) | scale(1.9 if wide else 1, 1, 0.42 if wide else 1) | move(0,0.095,0) | mat("brass", wear=0.2)
+bore = cyl(0.004, 0.02, axis=y, at=(0,0.100 if wide else 0.130,0)) | mat("plastic", color="#0b0c0e", roughness=0.6)
+camera((0.26,0.34,0.18), (0,0.03,0), fov=30)
+light("area", at=(-0.5,0.3,0.7), look=(0,0.03,0), power=40, size=0.5)
+light("area", at=(0.5,0.5,0.2), look=(0,0.03,0), power=18, size=0.4)
+render(size=(400,400), spp=64, transparent=true)
