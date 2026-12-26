@@ -1617,3 +1617,143 @@ nav button[aria-pressed='true'] {
     padding: 0 10px;
   }
 }
+
+/* Parts shared by the three looks of the shop. */
+#wash-shop li em {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+#wash-shop li em i {
+  width: 16px;
+  height: 5px;
+  border-radius: 3px;
+  background: #ffffff24;
+}
+#wash-shop li em i.on {
+  background: var(--accent);
+}
+#wash-shop li b {
+  height: 5px;
+  margin-top: 4px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #8fd4ff var(--level), #ffffff24 0);
+}
+
+/* B. Card grid: every item is a card with its price as a full-width button underneath. */
+[data-shop='b'] #wash-shop {
+  width: min(620px, calc(100vw - 24px));
+}
+[data-shop='b'] #wash-shop ul {
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 10px;
+}
+[data-shop='b'] #wash-shop li {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 16px 14px 12px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #ffffff14, #ffffff08);
+  border: 1px solid #ffffff1c;
+  text-align: center;
+}
+[data-shop='b'] #wash-shop li div {
+  justify-items: center;
+  gap: 4px;
+}
+[data-shop='b'] #wash-shop li strong {
+  font-size: 15px;
+}
+[data-shop='b'] #wash-shop li em i {
+  width: 22px;
+  height: 6px;
+}
+[data-shop='b'] #wash-shop li b {
+  width: 100%;
+  height: 8px;
+  border-radius: 4px;
+}
+[data-shop='b'] #wash-shop li button {
+  height: 40px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+
+/* C. Bottom strip: a sheet along the foot of the screen with flat tiles, the car stays in view. */
+[data-shop='c'] #wash-shop {
+  width: 100vw;
+  max-width: none;
+  margin: auto 0 0;
+  padding: 14px 18px 18px;
+  border-radius: 0;
+  border-width: 1px 0 0;
+  background: #0b0d10f2;
+}
+[data-shop='c'] #wash-shop::backdrop {
+  background: linear-gradient(180deg, #0000 45%, #000a);
+  backdrop-filter: none;
+}
+[data-shop='c'] #wash-shop .shop-head strong {
+  font-size: 13px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+[data-shop='c'] #wash-shop-money,
+[data-shop='c'] #wash-shop li em i.on {
+  color: #ffd400;
+}
+[data-shop='c'] #wash-shop li em i.on {
+  background: #ffd400;
+}
+[data-shop='c'] #wash-shop h3 {
+  display: none;
+}
+[data-shop='c'] #wash-shop ul {
+  display: flex;
+  gap: 2px;
+  margin-top: 12px;
+}
+[data-shop='c'] #wash-shop #wash-refills {
+  float: left;
+  margin-right: 14px;
+}
+[data-shop='c'] #wash-shop li {
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 132px;
+  padding: 14px 12px 12px;
+  border-radius: 0;
+  background: #1a1d22;
+}
+[data-shop='c'] #wash-shop li strong {
+  font-size: 12px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+[data-shop='c'] #wash-shop li span {
+  min-height: 30px;
+}
+[data-shop='c'] #wash-shop li em i,
+[data-shop='c'] #wash-shop li b {
+  border-radius: 0;
+}
+[data-shop='c'] #wash-shop li button {
+  height: 34px;
+  border-radius: 0;
+  background: #ffd400;
+  letter-spacing: 0.5px;
+}
+[data-shop='c'] #wash-shop li button:disabled {
+  background: #ffffff14;
+}
+@media (max-width: 820px) {
+  [data-shop='c'] #wash-shop ul {
+    overflow-x: auto;
+  }
+  [data-shop='c'] #wash-shop #wash-refills {
+    float: none;
+  }
+}

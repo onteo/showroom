@@ -52,6 +52,9 @@ export function setupGame(current) {
     localStorage.setItem(KEY, JSON.stringify(state))
   }
 
+  // The shop has three looks while its design is being chosen: ?dukkan=a, b or c.
+  const look = new URLSearchParams(location.search).get('dukkan')
+  document.body.dataset.shop = ['a', 'b', 'c'].includes(look) ? look : 'a'
   const hud = $('#wash-hud'),
     result = $('#wash-result'),
     shop = $('#wash-shop')
@@ -68,7 +71,8 @@ export function setupGame(current) {
   }
   function stock() {
     $('#wash-shop-money').textContent = lira(state.money)
-    const row = (title, note, price, enabled, buy) => {
+    // One thing on sale. level and steps draw the pips, share fills a tank bar.
+    const row = ({ title, note, price, enabled, buy, level, steps, share }) => {
       const item = document.createElement('li')
       const text = document.createElement('div')
       const name = document.createElement('strong')
@@ -76,6 +80,17 @@ export function setupGame(current) {
       const detail = document.createElement('span')
       detail.textContent = note
       text.append(name, detail)
+      if (steps) {
+        const pips = document.createElement('em')
+        for (let i = 0; i < steps; i++) pips.append(document.createElement('i'))
+        for (let i = 0; i < level; i++) pips.children[i].classList.add('on')
+        text.append(pips)
+      }
+      if (share !== undefined) {
+        const bar = document.createElement('b')
+        bar.style.setProperty('--level', Math.round(share * 100) + '%')
+        text.append(bar)
+      }
       const button = document.createElement('button')
       button.textContent = price
       button.disabled = !enabled
@@ -89,37 +104,39 @@ export function setupGame(current) {
       item.append(text, button)
       return item
     }
-    const refills = $('#wash-refills')
-    refills.replaceChildren(
+    $('#wash-refills').replaceChildren(
       ...Object.keys(tanks).map((id) => {
         const missing = capacity(id) - supply[id]
         const cost = Math.ceil(missing * tanks[id].price)
-        const share = Math.round((supply[id] / capacity(id)) * 100)
-        return row(
-          tanks[id].unit,
-          'Dolu: %' + share,
-          missing < 1 ? 'Dolu' : lira(Math.min(cost, state.money)),
-          missing >= 1 && state.money >= 1,
-          () => {
+        const share = supply[id] / capacity(id)
+        return row({
+          title: tanks[id].unit,
+          note: 'Dolu: %' + Math.round(share * 100),
+          share,
+          price: missing < 1 ? 'Dolu' : lira(Math.min(cost, state.money)),
+          enabled: missing >= 1 && state.money >= 1,
+          buy() {
             // With too little money the tank is filled as far as the money goes.
             const paid = Math.min(cost, state.money)
             state.money -= paid
             state.tank[id] = Math.min(capacity(id), supply[id] + paid / tanks[id].price)
             supply[id] = state.tank[id]
           },
-        )
+        })
       }),
     )
     $('#wash-upgrades').replaceChildren(
       ...upgrades.map(({ id, label, note, costs }) => {
         const level = state.level[id],
           cost = costs[level]
-        return row(
-          label,
-          note + ' · Seviye ' + level + '/' + costs.length,
-          cost ? lira(cost) : 'Tam',
-          Boolean(cost) && state.money >= cost,
-          () => {
+        return row({
+          title: label,
+          note,
+          level,
+          steps: costs.length,
+          price: cost ? lira(cost) : 'Tam',
+          enabled: Boolean(cost) && state.money >= cost,
+          buy() {
             for (const tank in tanks) state.tank[tank] = supply[tank]
             const before = id in tanks ? capacity(id) : 0
             state.money -= cost
@@ -127,7 +144,7 @@ export function setupGame(current) {
             // A bigger tank arrives with the extra room already filled.
             if (id in tanks) state.tank[id] += capacity(id) - before
           },
-        )
+        })
       }),
     )
   }
