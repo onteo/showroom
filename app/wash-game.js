@@ -52,9 +52,6 @@ export function setupGame(current) {
     localStorage.setItem(KEY, JSON.stringify(state))
   }
 
-  // The shop has three looks while its design is being chosen: ?dukkan=a, b or c.
-  const look = new URLSearchParams(location.search).get('dukkan')
-  document.body.dataset.shop = ['a', 'b', 'c'].includes(look) ? look : 'a'
   const hud = $('#wash-hud'),
     result = $('#wash-result'),
     shop = $('#wash-shop')
