@@ -17,4 +17,7 @@ shot up-foam foam.pipe "--set big=1"
 shot up-dry air.pipe "--set big=1"
 shot up-power nozzle.pipe
 shot up-wide nozzle.pipe "--set wide=1"
+shot tank-tyre tyre.pipe
+shot tank-wax wax.pipe
+shot tank-ceramic ceramic.pipe
 rm -r "$TMP"

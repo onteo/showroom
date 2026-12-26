@@ -179,6 +179,15 @@
     </noscript>
     <section id="wash" aria-label="Araba yıkama" hidden>
       <p id="wash-hint" aria-live="polite"></p>
+      <div id="wash-products" role="group" aria-label="Bakım ürünü" hidden>
+        <button data-product="tyre" aria-pressed="false">
+          <span>Lastik parlatıcı</span><b></b>
+        </button>
+        <button data-product="wax" aria-pressed="false"><span>Boya koruma</span><b></b></button>
+        <button data-product="ceramic" aria-pressed="false">
+          <span>Seramik kaplama</span><b></b>
+        </button>
+      </div>
       <div class="wash-bar">
         <ol id="wash-steps" aria-label="Yıkama adımları">
           <li>
@@ -199,6 +208,11 @@
           <li>
             <button data-stage="3" aria-pressed="false">
               <b>4</b><i data-lucide="wind"></i><span>Kurulama</span>
+            </button>
+          </li>
+          <li>
+            <button data-stage="4" aria-pressed="false">
+              <b>5</b><i data-lucide="sparkles"></i><span>Bakım</span>
             </button>
           </li>
         </ol>
@@ -265,7 +279,7 @@
         <output id="wash-shop-money"></output>
         <button id="wash-shop-close" aria-label="Kapat"><i data-lucide="x"></i></button>
       </div>
-      <h3>Depolar</h3>
+      <h3>Sarf malzemesi</h3>
       <ul id="wash-refills"></ul>
       <h3>Ekipman</h3>
       <ul id="wash-upgrades"></ul>

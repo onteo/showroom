@@ -1,0 +1,12 @@
+# Shop picture: ceramic coating, a small dark bottle beside its box.
+bottle = cyl(0.028, 0.085, z0=0) | bevel(all, 0.008, segs=4) | mat("plastic", color="#101216", roughness=0.12, clearcoat=1.0)
+shoulder = cone(0.028, 0.012, 0.022) | move(0,0,0.096) | mat("plastic", color="#101216", roughness=0.12, clearcoat=1.0)
+cap = cyl(0.014, 0.030, z0=0.105) | bevel(all, 0.003, segs=2) | mat("chrome")
+label = pipe(0.0288, 0.0270, 0.040) | move(0,0,0.045) | mat("plastic", color="#d9fc78", roughness=0.35, clearcoat=0.5)
+box_ = box(0.075, 0.050, 0.125, at=(0.085,0.03,0.0625)) | bevel(all, 0.003, segs=2) | rot(0,0,-18, origin=(0.085,0.03,0)) | mat("plastic", color="#15181d", roughness=0.4)
+stripe = box(0.077, 0.052, 0.020, at=(0.085,0.03,0.085)) | rot(0,0,-18, origin=(0.085,0.03,0)) | mat("plastic", color="#d9fc78", roughness=0.35, clearcoat=0.5)
+cloth = box(0.11, 0.08, 0.010, at=(-0.075,-0.035,0.005)) | bevel(all, 0.004, segs=2) | rot(0,0,22, origin=(-0.075,-0.035,0)) | mat("fabric", color="#3a6fd8", roughness=0.9)
+camera((0.26,-0.46,0.30), (0.02,0,0.06), fov=32)
+light("area", at=(-0.6,-0.7,0.9), look=(0,0,0.06), power=60, size=0.6)
+light("area", at=(0.7,-0.2,0.4), look=(0,0,0.06), power=24, size=0.5)
+render(size=(400,400), spp=64, transparent=true)

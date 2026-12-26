@@ -1,0 +1,11 @@
+# Shop picture: paint protection, a tin of wax with the lid leaning on it.
+tin = cyl(0.085, 0.055, z0=0) | bevel(all, 0.006, segs=3) | mat("aluminum", roughness=0.22, wear=0.1)
+band = pipe(0.0858, 0.0840, 0.034) | move(0,0,0.026) | mat("plastic", color="#1f7fd6", roughness=0.35, clearcoat=0.5)
+paste = cyl(0.078, 0.006, z0=0.052) | mat("ceramic", color="#fff3c4", roughness=0.25, clearcoat=0.8)
+swirl = torus(0.040, 0.006, at=(0.004,0.004,0.058)) | mat("ceramic", color="#fff8dc", roughness=0.2, clearcoat=0.8)
+lid = cyl(0.088, 0.014, z0=0) | bevel(all, 0.004, segs=2) | rot(72,0,0) | move(0.02,0.115,0.085) | mat("aluminum", roughness=0.2, wear=0.1)
+pad = cyl(0.045, 0.022, at=(0.135,-0.055,0.011)) | bevel(all, 0.008, segs=3) | mat("fabric", color="#f2b705", roughness=0.9)
+camera((0.30,-0.50,0.36), (0.03,0.02,0.05), fov=32)
+light("area", at=(-0.6,-0.7,0.9), look=(0,0,0.05), power=60, size=0.6)
+light("area", at=(0.7,-0.2,0.4), look=(0,0,0.05), power=24, size=0.5)
+render(size=(400,400), spp=64, transparent=true)

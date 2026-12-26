@@ -6,7 +6,8 @@ import { tuning } from './tuning.js'
 const DIRT = 0,
   FOAM = 1,
   WET = 2,
-  SOAPED = 3
+  // A coat of wax, ceramic or tyre dressing.
+  SHINE = 3
 // Water alone leaves a traffic film behind. Only soaped voxels rinse completely.
 const FILM = 38
 const REACHABLE = 0.94
@@ -165,7 +166,9 @@ export function createGrid(root) {
     region = next
   }
   const data = new Uint8Array(count * 4)
-  const grid = { min, size, h, nx, ny, nz, occupied, shell, region, data, cells: 0 }
+  // Which voxels have had real lather on them. Only those rinse completely.
+  const soapy = new Uint8Array(count)
+  const grid = { min, size, h, nx, ny, nz, occupied, shell, region, data, soapy, cells: 0 }
   for (let i = 0; i < count; i++) grid.cells += shell[i]
   soil(grid)
   grid.buildMs = Math.round(performance.now() - began)
@@ -198,6 +201,8 @@ export function soil(grid, grime = 1) {
   grid.initial = dirt
   grid.film = film
   grid.sums = [dirt, 0, 0, 0]
+  grid.tyreShine = 0
+  grid.soapy.fill(0)
   grid.soaped = 0
   grid.marks = undefined
   grid.stage = 0
@@ -295,7 +300,7 @@ export function facing(grid, point, out) {
  * undefined when the brush lies outside the volume.
  */
 export function brush(grid, point, radius, tool, amount) {
-  const { min, h, nx, ny, nz, region, shell, data, sums } = grid
+  const { min, h, nx, ny, nz, region, shell, data, sums, soapy } = grid
   const cx = (point.x - min.x) / h,
     cy = (point.y - min.y) / h,
     cz = (point.z - min.z) / h
@@ -345,7 +350,7 @@ export function brush(grid, point, radius, tool, amount) {
           }
           // Loose dirt goes with the run-off too. Only the film waits for the lather.
           const before = data[o + DIRT],
-            soaped = data[o + SOAPED] > 0,
+            soaped = soapy[c] > 0,
             least = soaped ? 0 : Math.min(before, FILM)
           if (before > least) {
             set(DIRT, Math.max(least, before - Math.max(1, flow * (soaped ? 5 : 3.2))))
@@ -353,7 +358,7 @@ export function brush(grid, point, radius, tool, amount) {
           }
           set(WET, 255)
         } else if (tool === 'water') {
-          const soaped = data[o + SOAPED] > 0
+          const soaped = soapy[c] > 0
           // Rinsing carries away the loosened dirt together with the foam.
           const floor = soaped ? 0 : Math.min(data[o + DIRT], FILM)
           const before = data[o + DIRT]
@@ -369,9 +374,23 @@ export function brush(grid, point, radius, tool, amount) {
           grid.lathered = true
           set(WET, 255)
           // A light mist of foam loosens nothing. The film lifts only under real lather.
-          if (data[o + FOAM] >= 70 && !data[o + SOAPED]) {
+          if (data[o + FOAM] >= 70 && !soapy[c]) {
             if (counted) grid.soaped++
-            data[o + SOAPED] = 255
+            soapy[c] = 1
+          }
+        } else if (tool === 'wax' || tool === 'ceramic' || tool === 'tyre') {
+          // Dressing goes on the tyres and nowhere else. Wax and ceramic go on everything
+          // but the tyres. Neither takes on a dirty or lathered surface, and wax never
+          // builds as deep a gloss as ceramic.
+          const rubber = grid.tyres?.[c] === 1
+          if ((tool === 'tyre') !== rubber || data[o + DIRT] > 70 || data[o + FOAM] > 30) continue
+          const had = data[o + SHINE],
+            most = tool === 'wax' ? 150 : 255
+          const now = Math.max(had, Math.min(most, Math.round(had + strength * 16)))
+          data[o + SHINE] = now
+          if (counted) {
+            if (rubber) grid.tyreShine += now - had
+            else sums[SHINE] += now - had
           }
         } else if (tool === 'dry') {
           // Air moves foam poorly. Rinse first.
@@ -545,8 +564,8 @@ export function sag(grid) {
     if (data[o] === value) return
     if (shell[c]) sums[FOAM] += value - data[o]
     data[o] = value
-    if (value >= 70 && !data[c * 4 + SOAPED]) {
-      data[c * 4 + SOAPED] = 255
+    if (value >= 70 && !grid.soapy[c]) {
+      grid.soapy[c] = 1
       if (shell[c]) grid.soaped++
     }
     const i = c % nx,
@@ -635,8 +654,35 @@ export function sag(grid) {
   return { x0, y0, z0, x1, y1, z1: Math.min(nz - 1, z1), drips }
 }
 
+// Mark the voxels that belong to the tyres: close to an axle and out at the side of the car.
+// track is how far the wheels sit from the centre line, front and rear where the axles are.
+export function markTyres(grid, track, front, rear) {
+  if (grid.tyres) return
+  const { nx, ny, nz, min, h, region, shell } = grid
+  const tyres = new Uint8Array(nx * ny * nz)
+  let count = 0
+  for (let k = 0; k < nz; k++) {
+    const z = min.z + (k + 0.5) * h
+    const axle = Math.min(Math.abs(z - front), Math.abs(z + rear))
+    if (axle > 0.42) continue
+    for (let j = 0; j < ny; j++) {
+      const y = min.y + (j + 0.5) * h
+      if (Math.hypot(axle, y - 0.35) > 0.42) continue
+      for (let i = 0; i < nx; i++) {
+        const c = i + nx * (j + ny * k)
+        if (!region[c] || Math.abs(min.x + (i + 0.5) * h) < track - 0.2) continue
+        tyres[c] = 1
+        count += shell[c]
+      }
+    }
+  }
+  grid.tyres = tyres
+  grid.tyreCells = count
+}
+
 export function progress(grid) {
   const { sums, initial, film, cells, soaped } = grid
+  const tyreCells = grid.tyreCells ?? 0
   const full = 255 * Math.max(1, cells)
   return {
     // The orbit camera cannot see sills and recesses near the floor, so a few percent of the
@@ -647,6 +693,9 @@ export function progress(grid) {
     loose: (initial - sums[DIRT]) / Math.max(1, initial - film) / REACHABLE,
     foam: sums[FOAM] / full,
     wet: sums[WET] / full,
+    // How much of the body carries a coat, and how much of the tyres carries dressing.
+    shine: sums[SHINE] / (255 * Math.max(1, cells - tyreCells)),
+    tyre: (grid.tyreShine ?? 0) / (255 * Math.max(1, tyreCells)),
   }
 }
 
@@ -676,9 +725,10 @@ const noise = `
 const surface = `
   vec4 washState=texture(washMap,(washMatrix*vec4(washPoint,1.)).xyz)*washOn;
   float washCover=0.;
+  float washShine=0.;
   vec3 washBead=vec3(0.);
   vec3 washGlow=vec3(0.);
-  if(washState.r+washState.g+washState.b>0.){
+  if(washState.r+washState.g+washState.b+washState.a>0.){
     float coarse=washNoise(washPoint*9.);
     float mid=washNoise(washPoint*47.);
     float fine=washNoise(washPoint*210.);
@@ -722,6 +772,12 @@ const surface = `
     normal=normalize(normal+washBead);
     diffuseColor.rgb*=1.-.22*wet*(1.-metalnessFactor);
     roughnessFactor=mix(roughnessFactor,min(roughnessFactor,.07),wet*(1.-.75*washCover));
+
+    // A coat fills the pores of the surface: paint turns mirror-smooth, rubber goes deep black.
+    washShine=washState.a*(1.-washCover);
+    roughnessFactor=mix(roughnessFactor,roughnessFactor*.28,washShine);
+    float dull=1.-smoothstep(.02,.14,dot(diffuseColor.rgb,vec3(.333)));
+    diffuseColor.rgb*=1.-.45*washShine*dull*(1.-metalnessFactor);
 
     // Under the jet the water sheets down the panel and breaks into running streaks.
     if(washFlow.w>0.){
@@ -787,6 +843,7 @@ export function installWash(root, shared) {
               `#include <lights_physical_fragment>
               #ifdef USE_CLEARCOAT
                 material.clearcoat*=1.-washCover;
+                material.clearcoatRoughness=mix(material.clearcoatRoughness,.008,washShine);
               #endif`,
             )
             .replace(

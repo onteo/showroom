@@ -14,29 +14,48 @@ import {
   soil,
   sag,
   facing,
+  markTyres,
 } from './dirt.js'
 import { createSpray, speedOf } from './spray.js'
 import { tuning } from './tuning.js'
 import { supply } from './supply.js'
 
-export const tools = ['water', 'foam', 'dry']
+export const tools = ['water', 'foam', 'dry', 'tyre', 'wax', 'ceramic']
+// The finishing products. They are sprayed on as a mist and stay where they land.
+const cares = ['tyre', 'wax', 'ceramic']
 // A wash always runs in this order. Each stage fixes its tool and unlocks the next one.
 export const stages = [
   { id: 'prewash', tool: 'water' },
   { id: 'foam', tool: 'foam' },
   { id: 'rinse', tool: 'water' },
   { id: 'dry', tool: 'dry' },
+  // Optional: dress the tyres and coat the paint for a better price.
+  { id: 'care', tool: 'wax' },
 ]
 // How thick the lather must lie, averaged over the body, before the foam stage counts as done.
 const LATHER = 0.72
 // Brush radius in metres and strength per second.
-const reachOf = { water: [0.18, 1], foam: [0.18, 1], dry: [0.2, 1] }
+const reachOf = {
+  water: [0.18, 1],
+  foam: [0.18, 1],
+  dry: [0.2, 1],
+  tyre: [0.13, 1],
+  wax: [0.2, 1],
+  ceramic: [0.2, 1],
+}
 // Where the grip rests in front of the gun camera, and each nozzle in its model's own frame.
 const REST = new T.Vector3(0.25, -0.135, -0.7)
 const WASHER = new T.Vector3(0, 0.026, -0.765),
   FOAMER = new T.Vector3(0, 0.026, -0.367)
 const BLOWER = new T.Vector3(0, 0.046, -0.328)
-const nozzleOf = { water: WASHER, foam: FOAMER, dry: BLOWER }
+const nozzleOf = {
+  water: WASHER,
+  foam: FOAMER,
+  dry: BLOWER,
+  tyre: FOAMER,
+  wax: FOAMER,
+  ceramic: FOAMER,
+}
 const FORWARD = new T.Vector3(0, 0, -1)
 // Clip-space z' = 0.02 z - 0.98 w keeps x, y and w, so the picture itself is unchanged.
 const SQUEEZE = new T.Matrix4().set(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.02, -0.98, 0, 0, 0, 1)
@@ -209,6 +228,9 @@ export function createWash({
   uniforms.washMatrix.value.copy(volume.matrix)
   uniforms.washOn.value = 1
   installWash(root, uniforms)
+  // The floor knows where the wheels stand. That is enough to tell tyres from bodywork.
+  if (floor?.carSize)
+    markTyres(grid, floor.carSize.value.z, floor.carSize.value.w, floor.rearAxle.value)
   const puddles = createPuddles(grid)
   const dryFloor = floor?.wetMap.value
   if (floor) floor.wetMap.value = puddles.texture
@@ -518,6 +540,8 @@ export function createWash({
       // Even a little leftover lather shows as white streaks, so the rinse has to be thorough.
       1 - Math.max(left(p.foam, mark.foam, 0.012), left(-p.clean, -mark.clean, -0.985)),
       1 - left(p.wet, mark.wet, 0.06),
+      // The finish counts whichever of the two jobs is further along.
+      Math.max(p.shine, p.tyre),
     ].map((value) => Math.max(0, Math.min(1, value)))
     // Stages only move forward, so a finished one stays ticked when later work disturbs it.
     // The tool never changes under the player's finger. A finished stage hands over on release.
@@ -558,7 +582,7 @@ export function createWash({
     lift = new T.Vector3()
   function poseGun(dt) {
     washer.visible = tool === 'water'
-    foamer.visible = tool === 'foam'
+    foamer.visible = tool === 'foam' || cares.includes(tool)
     blower.visible = tool === 'dry'
     // Hold the grip against the right edge of the picture, whatever its shape, so the hand
     // reaches in from outside and the forearm stays out of frame.
@@ -737,8 +761,9 @@ export function createWash({
           release()
         }
       }
+      const caring = cares.includes(tool)
       if (spraying) {
-        kind = tool
+        kind = caring ? 'coat' : tool
         const [radius, strength] = reachOf[tool]
         // The cone widens with distance and loses force.
         const distance = nozzle.distanceTo(land)
@@ -753,7 +778,9 @@ export function createWash({
           )
           if (touched) volume.upload(renderer, touched)
           if (current === grid.stage) worked = true
-          if (tool === 'dry') puddles.splash(land.x, land.z, 0.5, -0.5 * dt)
+          if (caring) {
+            // A coat stays where it is sprayed. Nothing runs off.
+          } else if (tool === 'dry') puddles.splash(land.x, land.z, 0.5, -0.5 * dt)
           else {
             // Whatever lands on the body runs down, drips off and collects underneath, and it
             // takes the dirt it loosened with it.
@@ -770,7 +797,7 @@ export function createWash({
               puddles.splash(land.x, land.z, 0.42, 1.5 * dt, murk, suds)
             } else puddles.splash(land.x, land.z, 0.42, 0.3 * dt, 0, 0.02 * dt)
           }
-        } else if (arrived && land.y < 0.05) {
+        } else if (arrived && land.y < 0.05 && !caring) {
           if (tool === 'foam') puddles.splash(land.x, land.z, 0.34, 0.5 * dt, 0, 1.5 * dt)
           else
             puddles.splash(
@@ -814,18 +841,21 @@ export function createWash({
         uniforms.washTime.value = (uniforms.washTime.value + dt) % 600
         moving = true
       }
-      const landed = arrived && landOn && tool !== 'dry'
+      const landed = arrived && landOn && tool !== 'dry' && !caring
       if (landed) facing(grid, land, surface)
       spray.update(dt, nozzle, land, kind, landed ? surface : undefined)
       beam.visible = spraying && tool !== 'dry'
-      burst.visible = beam.visible && arrived
+      burst.visible = beam.visible && arrived && !caring
       if (beam.visible) {
         const radius = reachOf[tool][0] * tuning.brush
         const wide = radius * T.MathUtils.clamp(0.75 + nozzle.distanceTo(land) * 0.13, 0.8, 1.7)
         const look = beam.material.uniforms
         look.grow.value = grown
         look.span.value = span
-        if (tool === 'foam') {
+        if (caring) {
+          look.shape.value.set(0.006, wide * 0.7, 0.28, 8)
+          look.tint.value.setRGB(0.92, 0.96, 1)
+        } else if (tool === 'foam') {
           look.shape.value.set(0.012, wide * 0.85, 0.92, 6)
           look.tint.value.setRGB(1, 1, 1)
         } else {
@@ -846,7 +876,7 @@ export function createWash({
       // Drops keep falling into the puddles for a moment after the water stops.
       if (floor) {
         const stir = floor.wetStir.value
-        const raining = spraying && tool !== 'dry'
+        const raining = spraying && tool !== 'dry' && !caring
         stir.y = T.MathUtils.damp(stir.y, raining ? 1 : 0, raining ? 4 : 0.7, dt)
         if (stir.y < 0.02) stir.y = 0
         else {

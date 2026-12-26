@@ -11,8 +11,9 @@ const hints = [
   (p) => `Arabayı köpükle kapla: %${p}. Yeterli görünce durulamaya geç.`,
   (p) => `Köpüğü ve kalan kiri durula: %${p}. Beyaz iz kalmasın.`,
   (p) => `Havayla kurut: %${p}.`,
+  (p) => `İsteğe bağlı: lastikleri parlat, boyayı kapla: %${p}. Kazancı artırır.`,
 ]
-const onward = ['Köpüğe geç', 'Durulamaya geç', 'Kurulamaya geç', 'Bitir']
+const onward = ['Köpüğe geç', 'Durulamaya geç', 'Kurulamaya geç', 'Bakıma geç', 'Bitir']
 
 // Dials for the feel of the wash: key, label, step, least, most.
 const dials = [
@@ -137,6 +138,10 @@ export function setupWash(current, available) {
     if (wash) wash.setEnabled(!wash.enabled)
   }
   const next = $('#wash-next')
+  // The finishing stage offers three products. Picking one puts it in the sprayer.
+  const products = $('#wash-products')
+  for (const button of products.querySelectorAll('button'))
+    button.onclick = () => current()?.setTool(button.dataset.product)
   next.onclick = () => current()?.next()
   $('#wash-reset').onclick = $('#wash-again').onclick = restart
   // Q steps back to an earlier stage. E finishes the current one and moves on.
@@ -172,6 +177,9 @@ export function setupWash(current, available) {
       game.update(state)
       stage = state.stage
       next.hidden = state.done
+      products.hidden = state.stage !== 4 || state.done
+      for (const button of products.querySelectorAll('button'))
+        button.setAttribute('aria-pressed', button.dataset.product === state.tool)
       next.firstElementChild.textContent = onward[state.stage]
       buttons.forEach((button, i) => {
         button.setAttribute('aria-pressed', i === state.stage)

@@ -1763,3 +1763,102 @@ nav button[aria-pressed='true'] {
     display: none;
   }
 }
+
+/* The three finishing products, shown above the stage bar during the last stage. */
+#wash-products {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+#wash-products[hidden] {
+  display: none;
+}
+#wash-products button {
+  display: grid;
+  gap: 5px;
+  padding: 8px 14px 7px;
+  border-radius: 14px;
+  background: var(--sheet);
+  border: 1px solid #ffffff30;
+  backdrop-filter: blur(22px);
+  font-size: 13px;
+  font-weight: 600;
+}
+#wash-products button[aria-pressed='true'] {
+  color: #0c1116;
+  background: var(--accent);
+}
+#wash-products b {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, currentColor var(--level, 0%), #8884 0);
+}
+#wash-products button.empty {
+  opacity: 0.6;
+}
+#wash-shop #wash-refills {
+  grid-template-columns: repeat(6, 1fr);
+}
+@media (max-width: 700px) {
+  #wash-shop #wash-refills {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  #wash-shop li img {
+    height: clamp(26px, 5.6vh, 60px);
+  }
+  #wash-products button {
+    padding: 7px 9px 6px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 700px) {
+  /* A narrow screen: all eleven cards in one grid of four, without the section titles. */
+  #wash-shop[open] {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: clamp(5px, 1vh, 8px);
+  }
+  #wash-shop .shop-head {
+    grid-column: 1 / -1;
+  }
+  #wash-shop h3 {
+    display: none;
+  }
+  #wash-shop ul {
+    display: contents;
+  }
+  #wash-shop li {
+    padding-inline: 4px;
+  }
+  #wash-shop li strong {
+    font-size: 11px;
+  }
+  #wash-shop li img {
+    height: clamp(26px, 7vh, 64px);
+  }
+  #wash-shop li em i {
+    width: 12px;
+  }
+}
+@media (max-height: 520px) {
+  /* A phone on its side: no section titles, smaller pictures. */
+  #wash-shop h3 {
+    display: none;
+  }
+  #wash-shop ul + ul,
+  #wash-shop h3 + ul {
+    margin-top: 6px;
+  }
+  #wash-shop li {
+    gap: 3px;
+  }
+  #wash-shop li img {
+    height: clamp(22px, 8vh, 40px);
+  }
+  #wash-shop li strong {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

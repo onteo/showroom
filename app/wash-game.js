@@ -10,6 +10,10 @@ const tanks = {
   water: { label: 'Su', unit: 'Su deposu', base: 90, price: 0.12 },
   foam: { label: 'Köpük', unit: 'Köpük bidonu', base: 40, price: 0.6 },
   dry: { label: 'Hava', unit: 'Hava tüpü', base: 50, price: 0.3 },
+  // Finishing products. A new player has none and buys them when the money allows.
+  tyre: { label: 'Lastik parlatıcı', unit: 'Lastik parlatıcı', base: 20, price: 1, start: 0 },
+  wax: { label: 'Boya koruma', unit: 'Boya koruma', base: 25, price: 1.4, start: 0 },
+  ceramic: { label: 'Seramik kaplama', unit: 'Seramik kaplama', base: 25, price: 3.6, start: 0 },
 }
 const larger = [1, 1.45, 2, 2.7]
 const upgrades = [
@@ -36,8 +40,9 @@ export function setupGame(current) {
   } catch {
     // A broken save just means starting over.
   }
-  const capacity = (id) => tanks[id].base * larger[state.level[id]]
-  for (const id in tanks) state.tank[id] = Math.min(capacity(id), state.tank[id] ?? capacity(id))
+  const capacity = (id) => tanks[id].base * larger[state.level[id] ?? 0]
+  for (const id in tanks)
+    state.tank[id] = Math.min(capacity(id), state.tank[id] ?? tanks[id].start ?? capacity(id))
   // Each customer brings a dirtier car than the last, up to a limit.
   const grime = () => Math.min(1.7, 0.75 + 0.08 * state.customer)
   let fresh = true,
@@ -57,7 +62,9 @@ export function setupGame(current) {
     shop = $('#wash-shop')
   function gauges() {
     for (const id in tanks) {
-      const gauge = hud.querySelector(`[data-tank="${id}"]`)
+      // The three main tanks sit in the bar on top, the products on their own buttons.
+      const gauge =
+        hud.querySelector(`[data-tank="${id}"]`) ?? document.querySelector(`[data-product="${id}"]`)
       const share = Math.max(0, supply[id]) / capacity(id)
       gauge.style.setProperty('--level', Math.round(share * 100) + '%')
       gauge.classList.toggle('low', share < 0.2)
@@ -117,7 +124,8 @@ export function setupGame(current) {
           image: 'tank-' + id,
           note: 'Dolu: %' + Math.round(share * 100),
           share,
-          price: missing < 1 ? 'Dolu' : lira(Math.min(cost, state.money)),
+          // With an empty till the card still shows what a full refill costs.
+          price: missing < 1 ? 'Dolu' : lira(state.money >= 1 ? Math.min(cost, state.money) : cost),
           enabled: missing >= 1 && state.money >= 1,
           buy() {
             // With too little money the tank is filled as far as the money goes.
@@ -201,7 +209,10 @@ export function setupGame(current) {
     // What to tell the player instead of the usual hint, if anything.
     hint(wash) {
       if (wash.done || !wash.empty) return
-      return tanks[wash.tool].label + ' bitti. Dükkândan doldur ya da işi bitirip parasını al.'
+      const { label, start } = tanks[wash.tool]
+      return start === 0
+        ? label + ' yok. Dükkândan al ya da bu adımı atlayıp işi bitir.'
+        : label + ' bitti. Dükkândan doldur ya da işi bitirip parasını al.'
     },
     // The wash is over: work out the pay and show the bill.
     finish(wash, seconds) {
@@ -209,7 +220,12 @@ export function setupGame(current) {
       const base = Math.min(260, 60 + 12 * state.customer)
       const quick = seconds > 0 ? Math.max(0, Math.min(1, 1 - (seconds - 150) / 300)) : 0
       const streaks = wash.foam > 0.05 ? 0.8 : 1
-      const pay = Math.max(20, Math.round(base * clean * clean * (1 + 0.3 * quick) * streaks))
+      // A coat on the paint and dressing on the tyres are extras the customer pays more for.
+      const finish = 1 + 0.5 * (wash.shine ?? 0) + 0.15 * (wash.tyre ?? 0)
+      const pay = Math.max(
+        20,
+        Math.round(base * clean * clean * (1 + 0.3 * quick) * streaks * finish),
+      )
       const stars = clean >= 0.97 && wash.foam < 0.02 ? 3 : clean >= 0.85 ? 2 : clean >= 0.6 ? 1 : 0
       state.money += pay
       save()

@@ -6,12 +6,20 @@ import { tuning } from './tuning.js'
 const LIMIT = 2200
 // How fast each stream travels, in m/s. Slow enough that a swing of the gun shows as a bend.
 export const speedOf = (kind) =>
-  kind === 'water' ? tuning.waterSpeed : kind === 'foam' ? tuning.foamSpeed : 22
+  kind === 'water'
+    ? tuning.waterSpeed
+    : kind === 'foam'
+      ? tuning.foamSpeed
+      : kind === 'dry'
+        ? 22
+        : 9
 const kinds = {
   // Cone half-angle in radians, point size in metres, opacity, emission per second.
   water: { cone: 0.024, size: 0.017, alpha: 0.4, rate: 380, splash: 1 },
   foam: { cone: 0.075, size: 0.017, alpha: 0.85, rate: 620, splash: 0.5 },
   dry: { cone: 0.06, size: 0.07, alpha: 0.05, rate: 260, splash: 0 },
+  // A fine mist of wax, ceramic or tyre dressing.
+  coat: { cone: 0.09, size: 0.03, alpha: 0.16, rate: 320, splash: 0 },
 }
 
 export function createSpray() {

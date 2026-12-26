@@ -1,0 +1,13 @@
+# Shop picture: tyre dressing in a trigger spray bottle.
+bottle = cyl(0.045, 0.17, z0=0) | bevel(all, 0.012, segs=4) | mat("plastic", color="#17191d", roughness=0.3, clearcoat=0.5)
+shoulder = cone(0.045, 0.018, 0.04) | move(0,0,0.19) | mat("plastic", color="#17191d", roughness=0.3, clearcoat=0.5)
+neck = cyl(0.020, 0.025, z0=0.205) | mat("plastic", color="#f2b705", roughness=0.35)
+head = box(0.034, 0.085, 0.035, at=(0,-0.012,0.248)) | bevel(all, 0.008, segs=3) | mat("plastic", color="#f2b705", roughness=0.35, clearcoat=0.4)
+spout = cyl(0.008, 0.02, axis=y, at=(0,-0.062,0.252)) | mat("plastic", color="#17191d", roughness=0.4)
+lever = box(0.014, 0.012, 0.06, at=(0,-0.030,0.205)) | bevel(vertical, 0.004, segs=2) | rot(-18,0,0, origin=(0,-0.030,0.235)) | mat("plastic", color="#17191d", roughness=0.4)
+label = pipe(0.0462, 0.0440, 0.085) | move(0,0,0.085) | mat("plastic", color="#f2b705", roughness=0.4)
+mark = torus(0.022, 0.009, at=(0,-0.047,0.085), rot=(90,0,0)) | mat("rubber", color="#0b0c0e", roughness=0.35)
+camera((0.34,-0.52,0.34), (0,0,0.135), fov=30)
+light("area", at=(-0.6,-0.7,0.9), look=(0,0,0.13), power=60, size=0.6)
+light("area", at=(0.7,-0.2,0.4), look=(0,0,0.13), power=24, size=0.5)
+render(size=(400,400), spp=64, transparent=true)
