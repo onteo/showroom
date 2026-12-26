@@ -97,7 +97,7 @@ try {
     const expectedPaint = {
       aventador: 'Arancio Argos',
       sf26: 'Rosso',
-      'model-y': 'Pearl White Multi-Coat',
+      'model-y': 'İnci Beyazı',
     }[id]
     if (expectedPaint) {
       assert.equal(await p.locator('#finish').textContent(), expectedPaint)
@@ -303,7 +303,7 @@ try {
   await p.goto(base + '?capture=1&car=model-y&hall=vector')
   await settle()
   // The cyan reflection threshold was calibrated on silver paint.
-  await p.getByTitle('Quicksilver').evaluate((b) => b.click())
+  await p.getByTitle('Gümüş').evaluate((b) => b.click())
   await p.evaluate(() =>
     window.__app.applyShot({
       state: { id: 'panel' },
@@ -346,7 +346,7 @@ try {
   await snapshot(p, 'screenshots/model-y-quarter.png')
   await p.setViewportSize({ width: 1280, height: 720 })
   await p.evaluate(() => window.__app.applyShot({ state: { id: 'overview' } }))
-  await p.getByTitle('Pearl White Multi-Coat').evaluate((b) => b.click())
+  await p.getByTitle('İnci Beyazı').evaluate((b) => b.click())
   await settle()
   await snapshot(p, 'screenshots/model-y-pearl.png')
   // Keep the close-up cameras fixed. A coarse AO triangle used to darken the
@@ -418,7 +418,7 @@ try {
     }
   }
   await p.setViewportSize({ width: 1280, height: 720 })
-  await p.getByTitle('Quicksilver').evaluate((b) => b.click())
+  await p.getByTitle('Gümüş').evaluate((b) => b.click())
   await settle()
   for (const [name, position, target, fov] of [
     ['alpine', [4.4, 1.5, 6], [0, 0.75, 0.4], 26],

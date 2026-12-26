@@ -84,7 +84,7 @@ function displayPlate(mesh) {
   ctx.fillStyle = '#f2f4f6'
   ctx.font = '500 103px Arial'
   ctx.textAlign = 'center'
-  ctx.fillText('M  O  D  E  L    Y', 512, 147)
+  ctx.fillText('A  K  I  M', 512, 147)
   const texture = new CanvasTexture(canvas)
   texture.colorSpace = SRGBColorSpace
   texture.anisotropy = 8

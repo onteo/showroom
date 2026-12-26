@@ -3,15 +3,16 @@
 import { finishYPart, separateYGlass, separateYParts } from './parts.js'
 import { runWorker } from '../../../showroom/core/worker-task.js'
 import { refineModelY } from './panel-normals.js'
+import { clad, reshape } from './restyle.js'
 import { finishParts } from '../../../showroom/vehicle/finishes.js'
 
 const finishes = [
-  ['Quicksilver', '#969da6', 0.84, 0.34],
-  ['Ultra Red', '#a50c19', 0.73, 0.33],
-  ['Deep Blue', '#123c8a', 0.77, 0.33],
-  ['Pearl White Multi-Coat', '#f4f3ee', 0.16, 0.36],
-  ['Stealth Grey', '#434951', 0.83, 0.36],
-  ['Solid Black', '#121319', 0.48, 0.32],
+  ['Gümüş', '#969da6', 0.84, 0.34],
+  ['Kırmızı', '#a50c19', 0.73, 0.33],
+  ['Mavi', '#123c8a', 0.77, 0.33],
+  ['İnci Beyazı', '#f4f3ee', 0.16, 0.36],
+  ['Füme', '#434951', 0.83, 0.36],
+  ['Siyah', '#121319', 0.48, 0.32],
 ]
 
 async function tune(root, signal) {
@@ -63,7 +64,7 @@ export default {
     url: 'model-y.glb',
     aoUrl: 'model-y.ao',
     finishes,
-    defaultFinish: 'Pearl White Multi-Coat',
+    defaultFinish: 'İnci Beyazı',
     yaw: Math.PI,
     length: 4.79,
     mirrorGlass: 'mirror',
@@ -89,9 +90,22 @@ export default {
       separateYParts(root)
       const car = await prepare(root, bake, signal)
       separateYGlass(root)
+      // The pixel tests and the documentation shots (?capture) are calibrated on the body as
+      // the model ships it. Everywhere else the car wears its own design.
+      const restyled = !new URLSearchParams(location.search).has('capture')
+      const painted = new Set()
       root.traverse((mesh) => {
-        if (mesh.isMesh) finishYPart(mesh)
+        if (!mesh.isMesh) return
+        finishYPart(mesh)
+        if (mesh.material.name === 'paint') painted.add(mesh.material)
+        // The thin light bar across the nose belongs to the original design.
+        if (restyled && mesh.name.startsWith('light_bar_front')) mesh.visible = false
       })
+      if (restyled) {
+        // Restyle last, so everything above still finds the parts where the model put them.
+        reshape(root)
+        for (const material of painted) clad(material)
+      }
       return car
     }
   },

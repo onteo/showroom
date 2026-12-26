@@ -103,7 +103,7 @@ try {
   await p.waitForTimeout(1450)
   await snapshot(p, 'screenshots/roof.png')
   await p.keyboard.type('c2')
-  assert.equal(await p.locator('#finish').textContent(), 'Ultra Red')
+  assert.equal(await p.locator('#finish').textContent(), 'Kırmızı')
   assert.equal(await p.getByText('Roof').getAttribute('aria-pressed'), 'true')
   await p.getByText('Detail').click()
   await p.waitForTimeout(1600)
