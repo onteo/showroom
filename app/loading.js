@@ -4,12 +4,27 @@ const overlay = document.querySelector('#loading')
 const status = overlay.querySelector('[role=status]')
 const value = overlay.querySelector('.load-value')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-let active, exit
+let active, exit, entrance
+
+// The controls wait for the picture. The rail and the tanks come with the first frame, the
+// stage bar rises a second later.
+const { classList } = document.body
+function hideControls() {
+  clearTimeout(entrance)
+  classList.remove('scene-ready', 'bar-ready')
+}
+function showControls() {
+  clearTimeout(entrance)
+  classList.add('scene-ready')
+  entrance = setTimeout(() => classList.add('bar-ready'), 1000)
+}
 
 export function beginLoading(mode, name) {
   const ticket = Symbol()
   active = ticket
   exit?.cancel()
+  // A change of room keeps the car and the controls in place.
+  if (mode !== 'hall') hideControls()
   overlay.dataset.mode = mode
   overlay.removeAttribute('data-measured')
   status.textContent = name + ' yükleniyor'
@@ -29,6 +44,7 @@ export function beginLoading(mode, name) {
       // The viewer schedules the first draw before resolving ready.
       requestAnimationFrame(() => {
         if (active !== ticket) return
+        showControls()
         if (reduced.matches || window.__app) return overlay.remove()
         exit = overlay.animate([{ opacity: 1 }, { opacity: 0 }], {
           duration: mode === 'intro' ? 480 : 300,
@@ -41,8 +57,9 @@ export function beginLoading(mode, name) {
     },
     fail() {
       if (active !== ticket) return
+      showControls()
       overlay.remove()
-      showError('Model unavailable. Select another vehicle.')
+      showError('Araba yüklenemedi. Başka bir araba seç.')
     },
   }
 }

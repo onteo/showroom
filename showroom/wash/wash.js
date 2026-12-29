@@ -201,6 +201,12 @@ function buildHand({ scene, animations }) {
   return holder
 }
 
+// Ease towards a goal and land on it exactly, instead of creeping up on it for ever.
+function settle(value, goal, rate, dt) {
+  const next = T.MathUtils.damp(value, goal, rate, dt)
+  return Math.abs(next - goal) < 0.0005 ? goal : next
+}
+
 export function createWash({
   renderer,
   root,
@@ -417,6 +423,7 @@ export function createWash({
   // The washer's body counters the arm: swing the gun left and the head drifts right.
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
   const lean = new T.Vector3(),
+    leanTo = new T.Vector3(),
     held = { position: new T.Vector3(), quaternion: new T.Quaternion() },
     shift = new T.Vector3()
   let leaning = false
@@ -605,9 +612,13 @@ export function createWash({
     lift.set(0, nozzleOf[tool].y, 0).applyQuaternion(aim)
     local.copy(spot).sub(base).sub(lift).normalize()
     wanted.setFromUnitVectors(FORWARD, local)
-    const before = aim.angleTo(wanted)
+    const turning = aim.angleTo(wanted) > 0.0003
     aim.slerp(wanted, 1 - Math.exp(-dt * 26))
-    recoil = T.MathUtils.damp(recoil, spraying ? 1 : 0, 12, dt)
+    if (!turning) aim.copy(wanted)
+    // Still frames are blended into one another to smooth the edges, so the gun has to come
+    // to a full stop before it is reported as still. Otherwise its last drift is smeared.
+    const from = recoil + shown
+    recoil = settle(recoil, spraying ? 1 : 0, 12, dt)
     const shake = spraying ? 0.0012 : 0
     gun.position
       .copy(base)
@@ -618,15 +629,11 @@ export function createWash({
           .multiplyScalar(shake),
       )
     gun.quaternion.copy(aim)
-    shown = T.MathUtils.damp(shown, enabled ? 1 : 0, 9, dt)
+    shown = settle(shown, enabled ? 1 : 0, 9, dt)
     gun.position.y -= (1 - shown) * 0.6
     gun.visible = shown > 0.01
     gun.updateMatrixWorld(true)
-    return (
-      before > 0.002 ||
-      Math.abs(recoil - (spraying ? 1 : 0)) > 0.01 ||
-      Math.abs(shown - (enabled ? 1 : 0)) > 0.01
-    )
+    return turning || recoil + shown !== from
   }
   // The gun camera and the scene camera use different lenses. Carry the nozzle across through
   // screen space so the jet starts exactly at the drawn tip.
@@ -705,10 +712,11 @@ export function createWash({
       // Ease the head towards the side opposite the gun. Aim through the leaned camera so
       // the jet lands where the picture shows it.
       const ease = 1 - Math.exp(-dt * 3.2)
-      const before = lean.z
-      lean.x += ((seen ? -pointer.x * 0.085 * tuning.sway : 0) - lean.x) * ease
-      lean.y += ((seen ? -pointer.y * 0.03 * tuning.sway : 0) - lean.y) * ease
-      lean.z += ((seen ? -pointer.x * 0.008 * tuning.sway : 0) - lean.z) * ease
+      const swing = seen ? tuning.sway : 0
+      leanTo.set(-pointer.x * 0.085, -pointer.y * 0.03, -pointer.x * 0.008).multiplyScalar(swing)
+      const swaying = lean.distanceTo(leanTo) > 0.0001
+      if (swaying) lean.lerp(leanTo, ease)
+      else lean.copy(leanTo)
       leanIn()
       if (enabled) aimAt()
       let moving = poseGun(dt)
@@ -891,7 +899,7 @@ export function createWash({
       }
       reportAim(spraying)
       leanOut()
-      return moving || spray.active || Math.abs(lean.z - before) > 0.00002
+      return moving || spray.active || swaying
     },
     // Lean the camera for the frame about to be drawn, and straighten it again afterwards
     // so the orbit controls never see the offset.
