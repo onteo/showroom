@@ -9,7 +9,8 @@ const voices = {
 export function createSpraySound() {
   let context, filter, gain
   function start() {
-    context = new AudioContext()
+    // The default asks for the smallest buffers, which crackle on a phone busy drawing.
+    context = new AudioContext({ latencyHint: 'balanced' })
     const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate)
     const samples = buffer.getChannelData(0)
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1

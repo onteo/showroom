@@ -580,7 +580,7 @@ nav button[aria-pressed='true'] {
     border-radius: 14px;
   }
   .tools button:after {
-    content: attr(aria-label);
+    content: attr(data-label);
   }
   #effects {
     width: 242px;
@@ -1868,25 +1868,8 @@ nav button[aria-pressed='true'] {
    and the wash controls take the foot of the screen. */
 @media (max-width: 820px), (max-height: 570px) {
   body.washing .title,
-  body.washing footer > :not(#credit) {
-    display: none;
-  }
   body.washing footer {
-    pointer-events: none;
-  }
-  body.washing #credit {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: calc(env(safe-area-inset-bottom) + 4px);
-    display: flex;
-    justify-content: center;
-    gap: 6px;
-    margin: 0;
-    font-size: 9px;
-    opacity: 0.55;
-    white-space: nowrap;
-    pointer-events: auto;
+    display: none;
   }
   body.washing #wash {
     bottom: calc(env(safe-area-inset-bottom) + 22px);
@@ -1971,5 +1954,107 @@ body.washing {
   /* The hint line above already gives the percentage. The bar needs the room for the stages. */
   body.washing .wash-meter {
     display: none;
+  }
+}
+
+/* The model credit stands in the About panel for every car. While washing it leaves the
+   screen, at any size. */
+body.washing #credit {
+  display: none;
+}
+/* Zoom and camera side, within reach of the left thumb. */
+#view-rail {
+  position: fixed;
+  left: calc(env(safe-area-inset-left) + 14px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  display: grid;
+  gap: 10px;
+}
+#view-rail button {
+  width: 46px;
+  height: 46px;
+  background: var(--sheet);
+  border: 1px solid #ffffff30;
+  backdrop-filter: blur(22px) saturate(130%);
+  touch-action: none;
+}
+#view-rail button:active {
+  color: #0c1116;
+  background: var(--accent);
+}
+#view-rail svg {
+  width: 21px;
+  height: 21px;
+}
+#directions {
+  inset: 50% auto auto calc(env(safe-area-inset-left) + 72px);
+  transform: translateY(-50%);
+  margin: 0;
+  padding: 8px;
+  color: white;
+  background: #101419f0;
+  border: 1px solid #ffffff30;
+  border-radius: 20px;
+  backdrop-filter: blur(22px);
+}
+#directions:popover-open,
+.legacy-panels #directions[data-open] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+#directions button {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: #ffffff12;
+  font-size: 14px;
+  white-space: nowrap;
+}
+#directions button:active {
+  color: #0c1116;
+  background: var(--accent);
+}
+/* The About entry in the menu is for the phone, where the button in the corner is gone. */
+#credits-open {
+  display: none;
+}
+@media (max-width: 820px), (max-height: 570px) {
+  .tools[popover] {
+    gap: 6px;
+    padding: 8px;
+  }
+  .tools button {
+    background: #ffffff0d;
+  }
+  .tools button[aria-pressed='true'] {
+    background: var(--accent);
+  }
+  .tools #credits-open {
+    display: flex;
+  }
+}
+@media (max-height: 570px) {
+  .tools[popover]:popover-open {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 380px;
+  }
+  #view-rail {
+    top: 46%;
+    gap: 7px;
+  }
+  #view-rail button {
+    width: 42px;
+    height: 42px;
+  }
+}
+@media (max-width: 820px) and (min-height: 571px) {
+  /* On an upright phone the car fills the middle. The rail sits above it. */
+  #view-rail,
+  #directions {
+    top: 33%;
   }
 }

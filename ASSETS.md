@@ -30,7 +30,7 @@ The pictures of the tanks and nozzles in the shop (public/wash/shop) are origina
 
 ## Music
 
-The hall soundtracks (public/music) were generated for this game with the ElevenLabs Music API on 2026-12-26. They replace the tracks of the upstream demo, whose source was not recorded.
+The hall soundtracks (public/music) were generated for this game with the ElevenLabs Music API on 2026-12-26. They are mixed quietly and fade at both ends, so they can loop in the system player on phones. They replace the tracks of the upstream demo, whose source was not recorded.
 
 ## Wash mode
 

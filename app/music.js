@@ -10,13 +10,48 @@ const tracks = {
   garage: 'light-tunnel.mp3',
 }
 
+// On a phone the picture takes most of the machine, and a Web Audio graph that misses its
+// deadline is heard as clicks. There the system player plays the file on its own, away from
+// the page. The files are already mixed quietly, since iOS ignores the volume a page sets.
+function setupPlain(button, audio) {
+  let hall
+  let enabled = localStorage.getItem('wash-music') === '1'
+  button.setAttribute('aria-pressed', enabled)
+  const play = () => {
+    if (!enabled || !hall || document.hidden) return
+    const url = import.meta.env.BASE_URL + 'music/' + tracks[hall]
+    if (audio.getAttribute('src') !== url) audio.src = url
+    // Without a gesture the system may refuse. The next touch tries again.
+    audio.play().catch((error) => {
+      if (error.name === 'NotAllowedError')
+        document.addEventListener('pointerup', play, { once: true })
+    })
+  }
+  button.onclick = () => {
+    enabled = !enabled
+    localStorage.setItem('wash-music', enabled ? '1' : '0')
+    button.setAttribute('aria-pressed', enabled)
+    if (enabled) play()
+    else audio.pause()
+  }
+  document.addEventListener('visibilitychange', () => (document.hidden ? audio.pause() : play()))
+  return (current) => {
+    if (!current || hall === current) return
+    hall = current
+    button.disabled = false
+    play()
+  }
+}
+
 export function setupMusic(button, audio, canvas) {
+  if (matchMedia('(pointer: coarse)').matches) return setupPlain(button, audio)
   const Audio = window.AudioContext ?? window.webkitAudioContext
   if (!Audio) {
     button.hidden = true
     return () => {}
   }
-  const context = new Audio()
+  // Music can wait a moment, so ask for large buffers that ride out a busy frame.
+  const context = new Audio({ latencyHint: 'playback' })
   const gain = context.createGain()
   gain.gain.value = 0
   context.createMediaElementSource(audio).connect(gain)
@@ -68,7 +103,7 @@ export function setupMusic(button, audio, canvas) {
     if (audio.getAttribute('src') !== url) audio.src = url
     try {
       await Promise.all([context.resume(), audio.play()])
-      if (id === request) fade(0.35)
+      if (id === request) fade(1)
     } catch (error) {
       if (id !== request) return
       if (error.name === 'NotAllowedError') return listen(true)

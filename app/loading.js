@@ -12,7 +12,7 @@ export function beginLoading(mode, name) {
   exit?.cancel()
   overlay.dataset.mode = mode
   overlay.removeAttribute('data-measured')
-  status.textContent = 'Loading ' + name
+  status.textContent = name + ' yükleniyor'
   value.textContent = ''
   if (!overlay.isConnected) document.querySelector('canvas').after(overlay)
 
@@ -23,7 +23,7 @@ export function beginLoading(mode, name) {
       overlay.toggleAttribute('data-measured', fraction < 1)
       overlay.style.setProperty('--progress', fraction)
       value.textContent = fraction < 1 ? Math.floor(100 * fraction) + '%' : ''
-      if (fraction >= 1) status.textContent = 'Preparing ' + name
+      if (fraction >= 1) status.textContent = name + ' hazırlanıyor'
     },
     finish() {
       // The viewer schedules the first draw before resolving ready.

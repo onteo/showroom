@@ -33,6 +33,9 @@ import {
   Wind,
   RotateCcw,
   ArrowRight,
+  Plus,
+  Minus,
+  Video,
   Coins,
   Store,
   Star,
@@ -65,6 +68,9 @@ createIcons({
     Wind,
     RotateCcw,
     ArrowRight,
+    Plus,
+    Minus,
+    Video,
     Coins,
     Store,
     Star,
@@ -205,6 +211,21 @@ setupShortcuts({
   turn: (x, y) => app.turn(x, y),
   zoom: (direction) => app.zoom(direction, true),
 })
+// The rail on the left: hold plus or minus to keep zooming, and pick a side to look from.
+for (const button of document.querySelectorAll('#view-rail [data-zoom]')) {
+  const direction = Number(button.dataset.zoom)
+  button.onpointerdown = () => app.zoom(direction, true)
+  button.onpointerup = button.onpointerleave = button.onpointercancel = () => app.zoom(0)
+  // A key press or a screen reader sends a click without a pointer.
+  button.onclick = (event) => event.detail === 0 && app.zoom(direction)
+  button.oncontextmenu = (event) => event.preventDefault()
+}
+const directions = $('#directions')
+for (const button of directions.querySelectorAll('button'))
+  button.onclick = () => {
+    closePanel(directions)
+    app.view(button.dataset.view)
+  }
 window.addEventListener('hashchange', () => app.view(initialView()))
 const toggle = (e) => e.currentTarget.getAttribute('aria-pressed') !== 'true'
 $('#emit').onclick = (e) => app.setEffects({ emit: toggle(e) })

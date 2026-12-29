@@ -3,7 +3,9 @@
 import { views } from '../showroom/index.js'
 export function enableCapture(app) {
   if (new URLSearchParams(location.search).has('capture')) {
-    document.querySelectorAll('header,footer,.title').forEach((el) => (el.style.display = 'none'))
+    document
+      .querySelectorAll('header,footer,.title,#view-rail')
+      .forEach((el) => (el.style.display = 'none'))
     window.__app = {
       camera: app.camera,
       scene: app.scene,

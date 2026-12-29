@@ -1,0 +1,20 @@
+# App icon, direction C: a small car of our own design under a cap of lather.
+_paint = "#ff5a1f"
+body = box(1.56, 2.70, 0.62, at=(0,0.05,0.64)) | bevel(all, 0.26, segs=12) | mat("plastic", color=_paint, roughness=0.22, clearcoat=1.0)
+belt = box(1.60, 2.76, 0.14, at=(0,0.05,0.42)) | bevel(all, 0.06, segs=6) | mat("plastic", color="#20242b", roughness=0.5)
+cabin = box(1.26, 1.50, 0.66, at=(0,-0.18,1.12)) | bevel(all, 0.28, segs=12) | mat("plastic", color="#17304a", roughness=0.08, clearcoat=1.0)
+roof = box(1.14, 1.16, 0.14, at=(0,-0.20,1.41)) | bevel(all, 0.065, segs=8) | mat("plastic", color=_paint, roughness=0.22, clearcoat=1.0)
+wheels = cyl(0.36, 0.26, segs=72, axis=x, at=[(sx*0.70,y,0.36) for sx in (-1,1) for y in (-0.80,0.88)]) | bevel(all, 0.06, segs=4) | mat("rubber", color="#14161a", roughness=0.75)
+rims = cyl(0.21, 0.28, segs=64, axis=x, at=[(sx*0.70,y,0.36) for sx in (-1,1) for y in (-0.80,0.88)]) | bevel(all, 0.03, segs=3) | mat("plastic", color="#f2f4f7", roughness=0.25)
+lamps = cyl(0.15, 0.10, segs=64, axis=y, at=[(sx*0.50,1.385,0.72) for sx in (-1,1)]) | bevel(all, 0.03, segs=3) | mat("plastic", color="#fff7d8", roughness=0.15, clearcoat=1.0)
+grille = box(0.54, 0.08, 0.10, at=(0,1.395,0.60)) | bevel(all, 0.03, segs=3) | mat("plastic", color="#20242b", roughness=0.4)
+_c = [(-0.40,-0.52,1.50,0.29),(0.02,-0.58,1.58,0.36),(0.44,-0.48,1.48,0.29),(-0.40,-0.10,1.50,0.29),(0.04,-0.12,1.62,0.36),(0.46,-0.02,1.44,0.21),(-0.22,0.22,1.46,0.21),(0.20,0.22,1.46,0.21),(0.60,-0.26,1.26,0.21),(0.66,-0.05,1.08,0.15),(0.67,-0.36,1.04,0.15),(-0.58,0.16,1.26,0.15),(0.50,0.78,0.96,0.21),(0.66,0.58,0.90,0.15),(0.30,0.90,0.95,0.15),(0.58,1.02,0.90,0.15),(-0.52,0.70,0.94,0.15)]
+suds1 = sphere(0.36, segs=48, at=[(c[0],c[1],c[2]) for c in _c if c[3] >= 0.33]) | mat("plastic", color="#ffffff", roughness=0.5, clearcoat=0.3)
+suds2 = sphere(0.29, segs=48, at=[(c[0],c[1],c[2]) for c in _c if c[3] >= 0.27 and c[3] < 0.33]) | mat("plastic", color="#ffffff", roughness=0.5, clearcoat=0.3)
+suds3 = sphere(0.21, segs=40, at=[(c[0],c[1],c[2]) for c in _c if c[3] >= 0.19 and c[3] < 0.27]) | mat("plastic", color="#ffffff", roughness=0.5, clearcoat=0.3)
+suds4 = sphere(0.15, segs=36, at=[(c[0],c[1],c[2]) for c in _c if c[3] < 0.19]) | mat("plastic", color="#ffffff", roughness=0.5, clearcoat=0.3)
+camera((3.1,5.6,2.75), (0,0.05,0.84), fov=31)
+light("area", at=(4.0,4.5,6.0), look=(0,0,0.8), power=900, size=3)
+light("area", at=(-5.0,3.0,3.0), look=(0,0,0.8), power=420, size=3)
+light("area", at=(0,-5,4), look=(0,0,1), power=300, size=2)
+render(size=(1024,1024), spp=96, transparent=true)

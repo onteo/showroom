@@ -116,18 +116,31 @@
         <button
           id="lab"
           aria-label="Shader controls"
+          data-label="Görüntü ayarları"
           title="Shader controls"
           popovertarget="effects"
         >
           <i data-lucide="sliders-horizontal"></i>
         </button>
-        <button id="wash-mode" aria-label="Yıkama modu" title="Yıkama modu" aria-pressed="true">
+        <button
+          id="wash-mode"
+          aria-label="Yıkama modu"
+          data-label="Yıkama modu"
+          title="Yıkama modu"
+          aria-pressed="true"
+        >
           <i data-lucide="droplets"></i>
         </button>
-        <button id="spin" aria-label="Auto rotate" title="Auto rotate">
+        <button id="spin" aria-label="Auto rotate" data-label="Kendi dönsün" title="Auto rotate">
           <i data-lucide="rotate-3d"></i>
         </button>
-        <button id="emit" aria-label="Vehicle lights" title="Vehicle lights" aria-pressed="true">
+        <button
+          id="emit"
+          aria-label="Vehicle lights"
+          data-label="Farlar"
+          title="Vehicle lights"
+          aria-pressed="true"
+        >
           <svg
             width="20"
             height="20"
@@ -141,22 +154,37 @@
             <path d="M11 5Q22 5 22 12T11 19Q8 12 11 5ZM6 6 2 8M6 11 2 13M6 16 2 18" />
           </svg>
         </button>
-        <button id="music" aria-label="Hall music" title="Hall music" aria-pressed="false" disabled>
+        <button
+          id="music"
+          aria-label="Hall music"
+          data-label="Müzik"
+          title="Hall music"
+          aria-pressed="false"
+          disabled
+        >
           <i data-lucide="music" aria-hidden="true"></i>
         </button>
-        <button id="full" aria-label="Toggle fullscreen" title="Toggle fullscreen">
+        <button
+          id="full"
+          aria-label="Toggle fullscreen"
+          data-label="Tam ekran"
+          title="Toggle fullscreen"
+        >
           <i data-lucide="maximize"></i>
+        </button>
+        <button id="credits-open" popovertarget="about" data-label="Hakkında" aria-label="Hakkında">
+          <i data-lucide="info"></i>
         </button>
       </div>
     </header>
     <div popover id="effects">
-      <strong>Shader controls</strong>
-      <label>Softbox lighting<input id="boxes" type="checkbox" checked /></label>
-      <label>Clearcoat<input id="coat" type="checkbox" checked /></label>
-      <label>Ambient occlusion<input id="ao" type="checkbox" checked /></label>
-      <label>Window refraction<input id="refraction" type="checkbox" checked /></label>
-      <label>Headlamp glass<input id="lenses" type="checkbox" checked /></label>
-      <label>Floor reflection<input id="mirror" type="checkbox" checked /></label>
+      <strong>Görüntü ayarları</strong>
+      <label>Stüdyo ışığı<input id="boxes" type="checkbox" checked /></label>
+      <label>Vernik<input id="coat" type="checkbox" checked /></label>
+      <label>Ortam gölgesi<input id="ao" type="checkbox" checked /></label>
+      <label>Cam kırılması<input id="refraction" type="checkbox" checked /></label>
+      <label>Far camı<input id="lenses" type="checkbox" checked /></label>
+      <label>Zemin yansıması<input id="mirror" type="checkbox" checked /></label>
     </div>
 
     <section class="title">
@@ -228,6 +256,32 @@
         </button>
       </div>
     </section>
+    <div id="view-rail" role="group" aria-label="Kamera">
+      <button data-zoom="1" aria-label="Yakınlaş" title="Yakınlaş">
+        <i data-lucide="plus"></i>
+      </button>
+      <button data-zoom="-1" aria-label="Uzaklaş" title="Uzaklaş">
+        <i data-lucide="minus"></i>
+      </button>
+      <button
+        id="directions-open"
+        popovertarget="directions"
+        aria-label="Kamera yönü"
+        title="Kamera yönü"
+      >
+        <i data-lucide="video"></i>
+      </button>
+    </div>
+    <div id="directions" popover aria-label="Kamera yönü">
+      <button data-view="front">Önden</button>
+      <button data-view="back">Arkadan</button>
+      <button data-view="profile">Soldan</button>
+      <button data-view="opposite">Sağdan</button>
+      <button data-view="overview">Ön çapraz</button>
+      <button data-view="rear">Arka çapraz</button>
+      <button data-view="roof">Üstten</button>
+      <button data-view="wheel">Tekerlek</button>
+    </div>
     <div id="wash-aim" aria-hidden="true" hidden></div>
     <div id="wash-done" role="status" hidden>
       <i data-lucide="sparkles"></i>
@@ -327,51 +381,29 @@
       <button popovertarget="about" popovertargetaction="hide" aria-label="Close about panel">
         <i data-lucide="x"></i>
       </button>
-      <h2 id="about-heading">Interactive 3D Car Showroom</h2>
+      <h2 id="about-heading">Araba Yıkama</h2>
       <p>
-        Drag to orbit in 360°, scroll or pinch to zoom, and choose a paint color. Toggle the vehicle
-        lights to see their reflections on the floor.
+        Arabanın üstüne basılı tutup gezdirerek yıka. Boş yere basıp sürükleyince kamera döner.
+        Soldaki düğmelerle yakınlaşıp bakış yönünü seçebilirsin.
       </p>
-      <h3>Keyboard shortcuts</h3>
-      <p>
-        Press 1 through 5 for the main views. Use 6 for the front wheel, 7 for the back, 8 for the
-        front, 9 for the opposite side and 0 for a high angle. Use the arrow keys to orbit and tilt.
-        Hold [ to zoom in or ] to zoom out.
-      </p>
-      <p>
-        Press V for vehicle, R for room or C for color, then a number. Count from 1 in menu or
-        swatch order.
-      </p>
-      <p>Try these views in the real-time Three.js viewer.</p>
-      <ul>
-        <li>
-          <a href="?car=aventador&amp;hall=alpine">Kama V12 in Alpine Hall</a>
-        </li>
-        <li>
-          <a href="?car=centenario&amp;hall=rotunda">Poyraz Roadster in Oak Rotunda</a>
-        </li>
-        <li>
-          <a href="?car=sf26&amp;hall=alpine">Pist Formula in Alpine Hall</a>
-        </li>
-        <li>
-          <a href="?car=model-y&amp;hall=vector">Akım SUV in the Light Tunnel</a>
-        </li>
-      </ul>
-      <p>
-        <a
-          href="https://github.com/jeantimex/showroom#chiron-render-gallery"
-          target="_blank"
-          rel="noopener"
-          >Chiron render gallery</a
-        >
-        &middot; Still images by Showroom using assets by vasu30122009.
-      </p>
-      <h3>Credits &amp; Licenses</h3>
+      <h3>Yapımcılar ve lisanslar</h3>
       <p>
         Original code &middot; <a href="./LICENSE.txt" target="_blank" rel="noopener">MIT</a>.
         Models, textures and images have separate terms.
       </p>
       <ul id="asset-credits"></ul>
+      <p>
+        <a
+          href="https://sketchfab.com/3d-models/hand-with-gloves-a55a1444b87a4e23a9f43db29df8c51f"
+          target="_blank"
+          rel="noopener"
+          >Hand With Gloves by JUST</a
+        >
+        /
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener"
+          >CC BY 4.0</a
+        >
+      </p>
       <p id="garage-credit" hidden>
         <a href="?car=bugatti&amp;hall=garage">Underground Garage</a> by
         <a
@@ -386,7 +418,7 @@
         >. Adapted geometry, baked surfaces and lighting.
       </p>
       <p>
-        Models adapted with showroom materials, lighting and baked occlusion. Model Y is for
+        Models adapted with showroom materials, lighting and baked occlusion. Akım is for
         noncommercial use only.
       </p>
       <p>
