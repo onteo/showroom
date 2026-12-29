@@ -1862,3 +1862,114 @@ nav button[aria-pressed='true'] {
     text-overflow: ellipsis;
   }
 }
+
+/* The game on a phone. While washing, the showroom's own furniture steps aside: the title
+   block, the paint swatches and the camera buttons go, the model credit shrinks to a line,
+   and the wash controls take the foot of the screen. */
+@media (max-width: 820px), (max-height: 570px) {
+  body.washing .title,
+  body.washing footer > :not(#credit) {
+    display: none;
+  }
+  body.washing footer {
+    pointer-events: none;
+  }
+  body.washing #credit {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(env(safe-area-inset-bottom) + 4px);
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 9px;
+    opacity: 0.55;
+    white-space: nowrap;
+    pointer-events: auto;
+  }
+  body.washing #wash {
+    bottom: calc(env(safe-area-inset-bottom) + 22px);
+    left: 0;
+    right: 0;
+    gap: 6px;
+  }
+  body.washing .wash-bar {
+    max-width: calc(100vw - 12px);
+    padding: 4px;
+    gap: 2px;
+  }
+  body.washing #wash-steps {
+    gap: 0;
+  }
+  body.washing #wash-steps button {
+    height: 40px;
+    padding: 0 8px;
+    gap: 5px;
+  }
+  body.washing #wash-steps b {
+    display: none;
+  }
+  body.washing #wash-steps button svg,
+  body.washing #wash-steps button:not([aria-pressed='true']) svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+  }
+  body.washing #wash-steps span {
+    display: none;
+  }
+  body.washing #wash-steps button[aria-pressed='true'] span {
+    display: inline;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  body.washing #wash-next {
+    height: 40px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  body.washing .wash-track,
+  body.washing #wash-reset {
+    display: none;
+  }
+  body.washing #wash-clean {
+    min-width: 34px;
+    font-size: 12px;
+  }
+  body.washing #wash-hud {
+    top: calc(env(safe-area-inset-top) + 70px);
+    max-width: calc(100vw - 12px);
+  }
+  body.washing #wash-result {
+    top: calc(env(safe-area-inset-top) + 130px);
+    min-width: 0;
+    width: min(340px, calc(100vw - 24px));
+  }
+}
+@media (max-height: 570px) {
+  /* A phone on its side has no height to spare: the tanks move beside the top bar. */
+  body.washing #wash-hud {
+    top: calc(env(safe-area-inset-top) + 8px);
+    left: auto;
+    right: calc(env(safe-area-inset-right) + 70px);
+    transform: none;
+    height: 38px;
+  }
+  body.washing #wash-hint {
+    font-size: 11px;
+  }
+}
+/* A game is not a page: no rubber-band scrolling, no text selection, no long-press menu. */
+body.washing {
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+@media (max-width: 480px) {
+  /* The hint line above already gives the percentage. The bar needs the room for the stages. */
+  body.washing .wash-meter {
+    display: none;
+  }
+}

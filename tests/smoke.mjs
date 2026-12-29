@@ -112,6 +112,9 @@ try {
   await p.getByText('Rear').click()
   await p.waitForTimeout(2000)
   await snapshot(p, 'screenshots/rear.png')
+  // On a phone the wash game hides the camera buttons. These checks are about the showroom
+  // controls, so leave the game first.
+  if ((await p.getAttribute('#wash-mode', 'aria-pressed')) === 'true') await p.click('#wash-mode')
   for (const viewport of [
     { width: 393, height: 659 },
     { width: 734, height: 343 },

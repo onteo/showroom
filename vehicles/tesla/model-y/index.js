@@ -4,6 +4,7 @@ import { finishYPart, separateYGlass, separateYParts } from './parts.js'
 import { runWorker } from '../../../showroom/core/worker-task.js'
 import { refineModelY } from './panel-normals.js'
 import { finishParts } from '../../../showroom/vehicle/finishes.js'
+import { cut, relight } from '../../../showroom/vehicle/debrand.js'
 
 const finishes = [
   ['Gümüş', '#969da6', 0.84, 0.34],
@@ -89,8 +90,20 @@ export default {
       separateYParts(root)
       const car = await prepare(root, bake, signal)
       separateYGlass(root)
+      root.updateMatrixWorld(true)
       root.traverse((mesh) => {
-        if (mesh.isMesh) finishYPart(mesh)
+        if (!mesh.isMesh) return
+        finishYPart(mesh)
+        // The small badge on the tailgate goes together with the shadow it left in the baked
+        // shading, and so do the letters modelled into the black trim across the tail lamp.
+        if (mesh.material.name === 'Y_Badge') mesh.visible = false
+        if (mesh.material.name === 'paint' && mesh.name.startsWith('boot_dummy')) {
+          const by = (m) => (p) =>
+            p.z < -2 && Math.abs(p.x + 0.489) < 0.056 + m && Math.abs(p.y - 0.801) < 0.025 + m
+          relight(mesh, by(0.03), by(0.06))
+        }
+        if (mesh.material.name === 'black_base' && mesh.name.startsWith('boot_dummy'))
+          cut(mesh, (p) => Math.abs(p.x) < 0.3 && p.y > 1 && p.y < 1.13 && p.z < -2.05)
       })
       return car
     }

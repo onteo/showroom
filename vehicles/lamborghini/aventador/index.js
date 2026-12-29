@@ -5,6 +5,8 @@ import { finishes } from '../shared.js'
 import { finishParts } from '../../../showroom/vehicle/finishes.js'
 
 import { fitSidewalls } from '../../../showroom/vehicle/sidewalls.js'
+import { afterPrepare, level } from '../../../showroom/vehicle/debrand.js'
+import { Box3, Vector3 } from 'three'
 
 const roles = new Map([
   ['tyre', 'rubber'],
@@ -79,5 +81,26 @@ export default {
       fitSidewalls(root, [1.262, 0.335], [-1.457, 0.356])
       return car
     }
+    // The model files its emblem and the spokes of the steering wheel under one material.
+    // The spokes come back. The emblem on the nose stays out, and the pocket it sat in is
+    // filled so the bonnet runs through smoothly.
+    afterPrepare(preset, (root) => {
+      const box = new Box3(),
+        size = new Vector3(),
+        pockets = [],
+        panels = []
+      root.traverse((mesh) => {
+        if (!mesh.isMesh) return
+        if (mesh.material.name === 'paint_body') panels.push(mesh)
+        if (mesh.material.name !== 'badge_dark') return
+        box.setFromObject(mesh).getSize(size)
+        if (Math.max(size.x, size.y, size.z) > 0.2) mesh.visible = true
+        else pockets.push(box.getCenter(new Vector3()))
+      })
+      for (const pocket of pockets) {
+        pocket.x = 0
+        for (const panel of panels) if (panel.name === 'body_main') level(panel, pocket, 0.07)
+      }
+    })
   },
 }

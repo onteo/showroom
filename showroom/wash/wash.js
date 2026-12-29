@@ -587,7 +587,12 @@ export function createWash({
     // Hold the grip against the right edge of the picture, whatever its shape, so the hand
     // reaches in from outside and the forearm stays out of frame.
     base.copy(REST)
-    base.x = Math.tan(T.MathUtils.degToRad(gunCamera.fov / 2)) * gunCamera.aspect * -REST.z - 0.075
+    // On an upright phone the picture is narrow. The gun is held further away and lower, so
+    // it stays in the corner and leaves the car in view.
+    const upright = Math.max(0, 1 - gunCamera.aspect)
+    base.z *= 1 + 0.75 * upright
+    base.y -= 0.2 * upright
+    base.x = Math.tan(T.MathUtils.degToRad(gunCamera.fov / 2)) * gunCamera.aspect * -base.z - 0.075
     // Find the target as the gun camera sees it. The two lenses differ only in how wide they
     // are, so a straight jet in the room stays straight here, and a barrel that points at this
     // spot lies exactly along the jet.

@@ -34,9 +34,11 @@ export default {
       )
       root.traverse(({ material: m }) => {
         if (!m?.isMeshStandardMaterial) return
-        // The sidewall texture carries the tyre maker's lettering. Plain rubber replaces it.
-        if (m.name === 'tyre_sides') {
+        // The tyre and belt textures carry their makers' lettering, on the sidewall in relief as
+        // well. Plain rubber and plain webbing replace them.
+        if (m.name.startsWith('tyre_') || m.name.startsWith('gp21_cinture')) {
           m.map = null
+          if (m.name === 'tyre_sides') m.normalMap = m.bumpMap = null
           m.color.set(0x161616)
         }
         if (m.name.startsWith('sf25_carbon')) {
